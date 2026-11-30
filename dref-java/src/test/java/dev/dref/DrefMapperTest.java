@@ -270,6 +270,29 @@ public class DrefMapperTest {
         assertTrue(result.errors().stream().anyMatch(e -> "duplicateFrom".equals(e.rule())));
     }
 
+    @Test
+    void formatDateReadsAFractionOfASecondOnTheIsoForm() {
+        Transform fromIso = new Transform(TransformType.FORMAT_DATE, "");
+        assertEquals("2026-11-30T09:15:00Z", DrefMapper.applyTransform("2026-11-30T09:15:00.250Z", fromIso));
+        assertEquals("2026-11-30T09:15:00Z", DrefMapper.applyTransform("2026-11-30T09:15:00.123456789Z", fromIso));
+        assertEquals("2026-11-30T09:15:00Z", DrefMapper.applyTransform("2026-11-30T09:15:00Z", fromIso));
+        // What is not in the form is left as it came
+        assertEquals("2026-11-30T09:15:00.Z", DrefMapper.applyTransform("2026-11-30T09:15:00.Z", fromIso));
+        assertEquals("2026-11-30T09:15:00.250+01:00", DrefMapper.applyTransform("2026-11-30T09:15:00.250+01:00", fromIso));
+
+        // Into the target's own formats: a date, and a date-time written another way
+        MappingDefinition mapping = MappingDefinition.builder("Reading")
+                .field("at", "day", List.of(fromIso))
+                .field("at", "seenAt", List.of(fromIso))
+                .build();
+        DomainModel target = new DomainModel("Row", ModelAuthority.EXTERNAL, null, null, List.of(
+                Property.builder("day", FieldType.DATE).build(), Property.builder("seenAt", FieldType.DATETIME).build()));
+        Map<String, Object> row = DrefMapper.map(Map.of("at", "2026-11-30T09:15:00.250Z"), mapping, null, target,
+                new Formats("YYYY-MM-DD", null, "DD/MM/YYYY HH:mm:ss")).target();
+        assertEquals("2026-11-30", row.get("day"));
+        assertEquals("30/11/2026 09:15:00", row.get("seenAt"));
+    }
+
     private static Map<String, Object> newLinkedHashMap(Object... kv) {
         Map<String, Object> map = new java.util.LinkedHashMap<>();
         for (int i = 0; i < kv.length; i += 2) {

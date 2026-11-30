@@ -8,6 +8,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoField;
+import java.time.temporal.TemporalAccessor;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -304,13 +306,14 @@ public class DrefMapper {
                     // fall through to string pattern parsing
                 }
             }
-            String fromPattern = source.isBlank() ? "YYYY-MM-DDTHH:mm:ssZ" : source;
+            String fromPattern = source.isBlank() ? Formats.ISO.dateTime() : source;
             try {
-                DateTimeFormatter from = DateTimeFormatter.ofPattern(Formats.drefToJavaPattern(fromPattern));
-                Object parsed = from.parseBest(s.trim(), LocalDateTime::from, LocalDate::from);
-                long epoch = parsed instanceof LocalDate ld
-                        ? ld.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
-                        : ((LocalDateTime) parsed).toEpochSecond(ZoneOffset.UTC);
+                // Read as the pattern is: a fraction of a second on the ISO form is read and,
+                // the result being written to the second, dropped.
+                TemporalAccessor read = dev.regl.TemporalFormats.parse(fromPattern, s.trim());
+                long epoch = read.isSupported(ChronoField.SECOND_OF_DAY)
+                        ? LocalDateTime.from(read).toEpochSecond(ZoneOffset.UTC)
+                        : LocalDate.from(read).atStartOfDay(ZoneOffset.UTC).toEpochSecond();
                 return epochToFormat(epoch, outputFormat);
             } catch (Exception ignored) {
                 return value;

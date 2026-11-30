@@ -1,6 +1,7 @@
 package dev.dref;
 
 import dev.regl.Rule;
+import dev.regl.RuleEvaluators;
 import dev.regl.RuleType;
 import dev.regl.TargetType;
 import dev.regl.ParameterType;
@@ -14,6 +15,7 @@ import java.time.temporal.TemporalAccessor;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 public class DrefValidator {
 
@@ -22,9 +24,27 @@ public class DrefValidator {
 
     /**
      * Validates domain model definition itself (name, optional scope reference,
-     * cardinality, unique property names, mapping definitions).
+     * cardinality, unique property names, mapping definitions, and that every
+     * rule can run on its property: see {@link #validateModel(DomainModel, Formats)}).
      */
     public static ValidationResult validateModel(DomainModel model) {
+        return validateModel(model, null);
+    }
+
+    /**
+     * As {@link #validateModel(DomainModel)}, with the domain's formats: a {@code Date},
+     * {@code DateTime} or {@code Time} property whose format is {@code epoch} or
+     * {@code epochMillis} holds a number, so its rules must be rules for a number of
+     * seconds or milliseconds. {@link #validateDomain} passes the domain's own.
+     *
+     * <p>A rule that cannot run on its property is reported (specification §4.7), with the
+     * property as {@code field}, the rule's code as {@code value}, and why as
+     * {@code message}: {@code unknownRule} (no evaluator for its code),
+     * {@code ruleType} (it targets another type, such as {@code positive} on a
+     * {@code String}, or {@code range} on a property that is not a list),
+     * {@code rulePattern} (a {@code pattern} that is not a regular expression).
+     */
+    public static ValidationResult validateModel(DomainModel model, Formats formats) {
         List<ValidationError> errors = new ArrayList<>();
 
         if (model.name() == null || !MODEL_NAME_PATTERN.matcher(model.name()).matches()) {
@@ -48,6 +68,10 @@ public class DrefValidator {
         }
         for (Property prop : model.properties()) {
             for (Rule c : prop.rules()) {
+                ValidationError ruleError = ruleError(c, prop, formats);
+                if (ruleError != null) {
+                    errors.add(ruleError);
+                }
                 ValidationError refError = fieldRefError(c, prop, propTypes);
                 if (refError != null) {
                     errors.add(refError);
@@ -66,6 +90,46 @@ public class DrefValidator {
         }
 
         return ValidationResult.of(errors);
+    }
+
+    /** regl's limit on a {@code pattern}: a longer one is refused when it is evaluated. */
+    private static final int MAX_PATTERN_LENGTH = 1000;
+
+    /**
+     * Why {@code rule} cannot run on {@code prop}'s values, or {@code null} when it runs: the
+     * same checks regl makes when it validates a value, made without one, so a domain that
+     * validates never fails on a rule later.
+     */
+    private static ValidationError ruleError(Rule rule, Property prop, Formats formats) {
+        String code = rule.code();
+        try {
+            RuleEvaluators.require(code);
+        } catch (IllegalArgumentException e) {
+            return new ValidationError(prop.name(), "unknownRule", code, e.getMessage());
+        }
+        try {
+            dev.regl.Field.of(isListRule(rule) && prop.list() ? TargetType.LIST : valueType(prop, formats), List.of(rule));
+        } catch (IllegalArgumentException e) {
+            return new ValidationError(prop.name(), "ruleType", code, e.getMessage());
+        }
+        if (rule.isType(RuleType.PATTERN) && rule.value() instanceof String regex && !isFieldRef(regex)) {
+            if (regex.length() > MAX_PATTERN_LENGTH) {
+                return new ValidationError(prop.name(), "rulePattern", code,
+                        "Regex pattern is longer than " + MAX_PATTERN_LENGTH + " characters.");
+            }
+            try {
+                Pattern.compile(regex);
+            } catch (PatternSyntaxException e) {
+                return new ValidationError(prop.name(), "rulePattern", code,
+                        e.getDescription() + (e.getIndex() >= 0 ? " near index " + e.getIndex() : ""));
+            }
+        }
+        return null;
+    }
+
+    /** Whether a rule speaks about a list itself ({@code range}, {@code unique}) rather than its elements. */
+    private static boolean isListRule(Rule rule) {
+        return RuleEvaluators.find(rule.code()).map(e -> e.targetType() == TargetType.LIST).orElse(false);
     }
 
     /**
@@ -169,7 +233,7 @@ public class DrefValidator {
             if (model.scope() != null && !scopeNames.contains(model.scope())) {
                 errors.add(new ValidationError(model.name(), "unknownScope", null, "Model '" + model.name() + "' references unknown scope '" + model.scope() + "'."));
             }
-            ValidationResult modelResult = validateModel(model);
+            ValidationResult modelResult = validateModel(model, formats);
             errors.addAll(modelResult.errors());
             warnings.addAll(modelResult.warnings());
             for (MappingDefinition mapping : model.mapsFrom()) {
@@ -420,20 +484,7 @@ public class DrefValidator {
             Formats formats = key.formats();
             dev.regl.Schema schema = dev.regl.Schema.create();
             for (Property p : m.properties()) {
-                Fixed fixed = reglFieldFor(p, formats);
-                List<dev.regl.Rule> fixedRules = fixed.rules();
-                dev.regl.TargetType targetType = fixed.type();
-
-                if (p.list()) {
-                    schema = schema.field(p.name() + ".*", dev.regl.Field.of(targetType, fixedRules));
-                    if (p.required()) {
-                         schema = schema.field(p.name(), dev.regl.Rules.list().notNull());
-                    } else {
-                         schema = schema.field(p.name(), dev.regl.Rules.list());
-                    }
-                } else {
-                    schema = schema.field(p.name(), dev.regl.Field.of(targetType, fixedRules));
-                }
+                schema = withField(schema, p, reglFieldFor(p, formats));
             }
             return schema;
         });
@@ -480,12 +531,31 @@ public class DrefValidator {
         return validateInstance(values, model, domainFormats);
     }
 
-    /** A property's regl target type together with the rules regl should carry for it. */
-    private record Fixed(TargetType type, List<Rule> rules) {}
+    /**
+     * A property's regl target type together with the rules regl should carry for it: on
+     * its value, or on each element of a list ({@code rules}), and on the list itself
+     * ({@code listRules}, such as {@code range} and {@code unique}).
+     */
+    private record Fixed(TargetType type, List<Rule> rules, List<Rule> listRules) {}
+
+    /** Adds a property's regl fields to a schema: the value's, or a list's and its elements'. */
+    private static dev.regl.Schema withField(dev.regl.Schema schema, Property p, Fixed fixed) {
+        if (!p.list()) {
+            return schema.field(p.name(), dev.regl.Field.of(fixed.type(), fixed.rules()));
+        }
+        List<Rule> listRules = new ArrayList<>();
+        if (p.required()) {
+            listRules.add(new Rule(RuleType.NOT_NULL));
+        }
+        listRules.addAll(fixed.listRules());
+        return schema.field(p.name() + ".*", dev.regl.Field.of(fixed.type(), fixed.rules()))
+                .field(p.name(), dev.regl.Field.of(TargetType.LIST, listRules));
+    }
 
     /**
      * Translates one DRef property into the regl field it becomes: required becomes
-     * {@code notNull}, the property's own rules are carried across unchanged, and a
+     * {@code notNull}, the property's own rules are carried across unchanged (a list's
+     * {@code range} and {@code unique} onto the list, the others onto each element), and a
      * temporal property gains whatever the declared domain format implies.
      *
      * <p>Instance validation and single-property validation must agree, so both call
@@ -494,21 +564,21 @@ public class DrefValidator {
      */
     private static Fixed reglFieldFor(Property p, Formats formats) {
         List<Rule> rules = new ArrayList<>();
+        List<Rule> listRules = new ArrayList<>();
         if (p.required()) {
             rules.add(new Rule(RuleType.NOT_NULL, null));
         }
-        rules.addAll(p.rules());
+        for (Rule rule : p.rules()) {
+            (p.list() && isListRule(rule) ? listRules : rules).add(rule);
+        }
 
-        boolean isEpoch = false;
-        if (formats != null && isTemporal(p.type())) {
+        TargetType type = valueType(p, formats);
+        if (type == TargetType.DATETIME) {
+            rules.add(new Rule(Formats.EPOCH_MILLIS.equalsIgnoreCase(formats.forType(p.type()))
+                    ? RuleType.EPOCH_MILLIS : RuleType.EPOCH));
+        } else if (formats != null && isTemporal(p.type())) {
             String fmt = formats.forType(p.type());
-            if (Formats.EPOCH_MILLIS.equalsIgnoreCase(fmt)) {
-                rules.add(new Rule(RuleType.EPOCH_MILLIS));
-                isEpoch = true;
-            } else if (Formats.EPOCH.equalsIgnoreCase(fmt)) {
-                rules.add(new Rule(RuleType.EPOCH));
-                isEpoch = true;
-            } else if (Formats.ISO_8601.equalsIgnoreCase(fmt)) {
+            if (Formats.ISO_8601.equalsIgnoreCase(fmt)) {
                 switch (p.type()) {
                     case DATE -> rules.add(new Rule(RuleType.ISO_DATE));
                     case TIME -> rules.add(new Rule(RuleType.ISO_TIME));
@@ -518,23 +588,29 @@ public class DrefValidator {
                 rules.add(new Rule(RuleType.DATE_FORMAT, fmt));
             }
         }
+        return new Fixed(type, rules, listRules);
+    }
 
-        // An epoch field is an instant, not a bare number: epoch and epochMillis
-        // target DATETIME, which admits a whole number, so declaring NUMBER here
-        // would make Field.of reject the rule.
-        TargetType type;
-        if (isEpoch) {
-            type = TargetType.DATETIME;
-        } else {
-            type = switch (p.type()) {
-                case STRING, DATE, DATETIME, TIME -> TargetType.STRING;
-                case NUMBER -> TargetType.NUMBER;
-                case INTEGER -> TargetType.INTEGER;
-                case BOOLEAN -> TargetType.BOOLEAN;
-                case INFERRED -> TargetType.ANY;
-            };
+    /**
+     * The regl type of a property's value (of each element, on a list): the type its rules
+     * must target. An epoch field is an instant, not a bare number: epoch and epochMillis
+     * target DATETIME, which admits a whole number, so declaring NUMBER here would make
+     * {@code Field.of} reject the rule.
+     */
+    private static TargetType valueType(Property p, Formats formats) {
+        if (formats != null && isTemporal(p.type())) {
+            String fmt = formats.forType(p.type());
+            if (Formats.EPOCH_MILLIS.equalsIgnoreCase(fmt) || Formats.EPOCH.equalsIgnoreCase(fmt)) {
+                return TargetType.DATETIME;
+            }
         }
-        return new Fixed(type, rules);
+        return switch (p.type()) {
+            case STRING, DATE, DATETIME, TIME -> TargetType.STRING;
+            case NUMBER -> TargetType.NUMBER;
+            case INTEGER -> TargetType.INTEGER;
+            case BOOLEAN -> TargetType.BOOLEAN;
+            case INFERRED -> TargetType.ANY;
+        };
     }
 
     private static boolean isTemporal(FieldType type) {
@@ -666,23 +742,7 @@ public class DrefValidator {
         List<ValidationError> warnings = new ArrayList<>();
         String field = property.name();
 
-        Fixed fixed = reglFieldFor(property, domainFormats);
-        List<Rule> fixedRules = fixed.rules();
-        dev.regl.TargetType targetType = fixed.type();
-
-        dev.regl.Schema schema;
-        if (property.list()) {
-            schema = dev.regl.Schema.create()
-                    .field(field + ".*", dev.regl.Field.of(targetType, fixedRules));
-            if (property.required()) {
-                schema = schema.field(field, dev.regl.Rules.list().notNull());
-            } else {
-                schema = schema.field(field, dev.regl.Rules.list());
-            }
-        } else {
-            schema = dev.regl.Schema.create()
-                    .field(field, dev.regl.Field.of(targetType, fixedRules));
-        }
+        dev.regl.Schema schema = withField(dev.regl.Schema.create(), property, reglFieldFor(property, domainFormats));
 
         Map<String, Object> doc = Map.of(field, value != null ? value : new Object() {
             @Override public String toString() { return "null"; }

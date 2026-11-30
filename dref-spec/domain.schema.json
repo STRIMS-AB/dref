@@ -28,7 +28,7 @@
       "properties": {
         "formats": {
           "type": "object",
-          "description": "Format conventions for the Date, Time, and DateTime field types across all models in this domain. Each slot is a dref token pattern (YYYY MM DD HH mm ss), the named form 'iso8601' (that value kind's ISO-8601 representation), or the named epoch forms 'epoch' (Unix seconds) and 'epochMillis' (Unix milliseconds) whose values are whole numbers rather than strings.",
+          "description": "Format conventions for the Date, Time, and DateTime field types across all models in this domain. Each slot is a dref token pattern (YYYY MM DD HH mm ss), the named form 'iso8601' (that value kind's ISO-8601 representation), or the named epoch forms 'epoch' (Unix seconds) and 'epochMillis' (Unix milliseconds) whose values are whole numbers rather than strings. A DateTime in the ISO form (YYYY-MM-DDTHH:mm:ssZ) may carry a fraction of a second after its seconds, one to nine digits.",
           "additionalProperties": false,
           "properties": {
             "date": {

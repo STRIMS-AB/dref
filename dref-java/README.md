@@ -11,12 +11,12 @@ spec, catalogs and domain documents live in [`dref-spec`](../dref-spec), in this
 <dependency>
     <groupId>dev.dref</groupId>
     <artifactId>dref-validator</artifactId>
-    <version>0.1.0</version>
+    <version>0.1.1</version>
 </dependency>
 ```
 
 ```groovy
-implementation 'dev.dref:dref-validator:0.1.0'
+implementation 'dev.dref:dref-validator:0.1.1'
 ```
 
 ---
@@ -74,6 +74,13 @@ parse time: a property whose `type` names a declared field type resolves to that
 type, effective `list` flag, and constraints (field type constraints first, then the property's own).
 An unresolvable reference — undeclared field type, unknown base, a cycle, or a name shadowing a builtin —
 throws an `IllegalArgumentException`. The resolved definitions are exposed via `domain.fieldTypes()`.
+A **model reference** (`#Customer`) resolves to the referenced key's builtin type and follows that key's
+rules: its field type's, then its own, then the reference's own (`immutable` and `$field` rules stay with
+the key).
+
+`domain.validate()` also reports every rule that cannot run on its property (`unknownRule`, `ruleType`,
+`rulePattern`; specification §4.7), with the rule's code as the error's `value`, so a domain that
+validates never throws on a rule when an instance is checked.
 
 ```java
 DrefDomain domain = DrefDomain.from(jsonMap);         // expands defaults.fields references
@@ -107,7 +114,9 @@ if (!result.isValid()) {
 Each value's runtime type is matched against the property's `FieldType` — a wrong scalar type is a `type`
 error regardless of path (map, POJO, or per-list element), e.g. `"12.5"` on a `Number` property or `42`
 on a `String` property. Temporal types accept a `String` or a parsed date/time value
-(`java.time.*`); the domain-`formats` overload additionally checks temporal `String` lexically and, when
+(`java.time.*`); the domain-`formats` overload additionally checks temporal `String` lexically (a
+`DateTime` in the ISO form may carry a fraction of a second, one to nine digits:
+`2026-09-08T10:00:00.250Z`) and, when
 the domain declares an `epoch`/`epochMillis` format for a temporal type, accepts whole `Number`
 values instead (a fractional number is a `format` error). Named formats `iso8601`/`epoch`/`epochMillis`
 are honored for `date`, `time` and `dateTime` alike.
@@ -302,7 +311,8 @@ if (result.isValid()) {
 ```
 
 - `formatDate` takes the **source** format (`"unix"` for epoch seconds/millis, a dref token pattern
-  such as `"YYYY/MM/DD"` to parse strings, or blank for ISO). The **output** format is resolved from
+  such as `"YYYY/MM/DD"` to parse strings, or blank for ISO, read with or without a fraction of a
+  second). The **output** format is resolved from
   the target domain: the `defaults.formats` entry for the mapped property's field type
   (`Date`/`Time`/`DateTime`), falling back to ISO `YYYY-MM-DDTHH:mm:ssZ`. Named outputs are honored:
   `iso8601` renders that value kind's ISO pattern, while `epoch`/`epochMillis` map to whole-number

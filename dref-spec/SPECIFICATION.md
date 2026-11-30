@@ -178,14 +178,36 @@ Semantics:
 - **Target** — the reference resolves to the referenced model's **key property** (§2); the model must
   declare exactly one key property for the link to be unambiguous.
 - **Value** — a model-reference property holds the *referenced key's value* at runtime (a scalar:
-  `String` or `Number`). For instance validation its value is checked against the referenced key's field
-  type; `validateModel` / `validateDomain` never require the foreign instance to be present.
+  `String` or `Number`), so it is checked as that key is: against the key's builtin type and the key's
+  rules. `validateModel` / `validateDomain` never require the foreign instance to be present.
+- **Rules** — the reference follows the rules of the referenced key, in this order: the rules of the
+  key's field type (§5.1.1, its base's first), then the key's own rules, then the reference's own
+  rules. A key that is itself a reference follows its referenced key the same way, to the end of the
+  chain; a chain that loops back on itself gives a `String` with none of the keys' rules. Two kinds of
+  rule stay with the key, because they say nothing about a value held by another model: `immutable`
+  (§2.2) and a rule whose parameter names a sibling (`$field`, §4.3).
+
+  ```json
+  { "defaults": { "fields": { "customerId": { "type": "String",
+      "rules": [ { "type": "pattern", "param": "^cus_[a-z0-9]{4,24}$" } ] } } },
+    "models": [
+      { "name": "Customer", "properties": [
+        { "name": "id", "type": "customerId", "key": true, "rules": [ { "type": "immutable" } ] } ] },
+      { "name": "AmlScreening", "properties": [
+        { "name": "id", "type": "String", "key": true },
+        { "name": "customerId", "type": "#Customer", "required": true } ] } ] }
+  ```
+
+  `AmlScreening.customerId` is a `String` that must match `^cus_[a-z0-9]{4,24}$`: `"4471"` is refused,
+  `"cus_4471"` accepted. It is not immutable.
 - **Cardinality** — a to-one link (`list` omitted/false) is a plain foreign key; `"list": true` makes it
   a to-many link (a collection of referenced keys).
 - **Validation** — `validateDomain` reports `unknownModelReference` when the referenced model is not
   declared, and `modelReference` when the name is not a valid model identifier. References may point
-  forward, backward, or to the containing model itself. `resolveModels` resolves a reference to the
-  referenced key's scalar type so instance validation and mapping operate on the expanded property.
+  forward, backward, or to the containing model itself. `resolveModels` (TypeScript) and
+  `DrefDomain.from` (Java) resolve a reference to the referenced key's scalar type and rules, so
+  instance validation and mapping operate on the expanded property. A rule that cannot run on the
+  expanded property is reported like any other (§4.7).
 
 The referenced model's key property may equally be the target of the deep-query traversal described by
 consumers; DRef only defines the link, not the traversal.
@@ -366,6 +388,34 @@ produces:
 
 Because DRef inherits its rules from Regl, custom rules are registered directly via Regl's extension points (`RuleEvaluators.register(...)` in Java, or the equivalent in TypeScript). They immediately become available across all DRef domain documents and builders without modifying the DRef specification.
 
+### 4.7 Rules That Cannot Run
+
+A rule that no value could ever be checked against is an error of the document, not of the data:
+`validateModel` and `validateDomain` report it, so a document that validates never fails later on one
+of its rules.
+
+| Error | Key |
+| :--- | :--- |
+| The rule's `type` is not a rule of Regl's catalog (nor, in Java, a custom rule registered with Regl) | `unknownRule` |
+| The rule targets another type than the property's values, e.g. `positive` on a `String`, or `range` / `unique` on a property that is not a list | `ruleType` |
+| A `pattern` whose parameter is not a regular expression, or is longer than Regl's 1000 characters | `rulePattern` |
+
+A rule's target is its `targetType` in Regl's catalog. It fits a property when:
+
+- **`String`, `Date`, `DateTime`, `Time`** — a `STRING` rule. Under a domain format `epoch` or
+  `epochMillis` (§5.1) a temporal value is a number of seconds or milliseconds instead, and its rules
+  are the `DATETIME` rules (`epoch`, `epochMillis`); `validateDomain` applies the domain's formats,
+  `validateModel` only those it is given.
+- **`Number`** — a `NUMBER` rule; **`Integer`** — a `NUMBER` or `INTEGER` rule (§4.1);
+  **`Boolean`** — a `BOOLEAN` rule.
+- **any type** — an `ANY` rule (`enum`, `notNull`).
+- **a list** (`"list": true`) — a `LIST` rule (`range`, `unique`) applies to the list itself; every other
+  rule applies to each element and must fit the element's type.
+
+A rule a property gets from its field type (§5.1.1) or from the key it references (§3.1) must fit it
+too. `immutable` is DRef's marker, not a rule (§2.2), and a `pattern` whose parameter names a sibling
+(`$field`, §4.3) is not compiled.
+
 ---
 
 ## 5. Domain Documents
@@ -468,6 +518,11 @@ Named forms are honored by both validators and mappers: a `Date`/`Time`/`DateTim
 accepted when it is a whole number under an `epoch`/`epochMillis` format (a fractional number is a
 `format` error), and a `formatDate` transform emits a number for those formats. An absent slot falls
 back to the ISO standard.
+
+A `DateTime` in the ISO form, `YYYY-MM-DDTHH:mm:ssZ`, may carry a fraction of a second after its
+seconds, one to nine digits: `"2026-09-08T10:00:00.250Z"`. `Z` is a literal, so a value with an offset
+is not in this form, and no other format takes a fraction: a `Time` is `HH:mm:ss` and a `Date` is
+`YYYY-MM-DD`, exactly. A `formatDate` transform reads the fraction and writes its result to the second.
 
 #### 5.1.1 Domain Field Types
 

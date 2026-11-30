@@ -1,5 +1,7 @@
 package dev.dref;
 
+import dev.regl.ValidationError;
+import dev.regl.ValidationResult;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -63,6 +65,81 @@ public class DrefDomainTest {
                 Map.of("name", "Tag", "properties", List.of(property("code", "Integer", false))),
                 Map.of("name", "Post", "properties", List.of(property("tag", "#Tag", false))))));
         assertEquals(FieldType.INTEGER, d.model("Post").properties().get(0).type());
+    }
+
+    private static Map<String, Object> rule(String type, Object param) {
+        return Map.of("type", type, "param", param);
+    }
+
+    private static Property property(DomainModel model, String name) {
+        return model.properties().stream().filter(p -> p.name().equals(name)).findFirst().orElseThrow();
+    }
+
+    /** A reference holds a key of the referenced model, so it follows that key's field type and its own rules. */
+    @Test
+    void aModelReferenceFollowsTheRulesOfTheReferencedKey() {
+        DrefDomain d = DrefDomain.from(Map.of(
+                "name", "payments",
+                "defaults", Map.of("fields", Map.of(
+                        "token", Map.of("type", "String", "rules", List.of(rule("maxLength", 28))),
+                        "customerId", Map.of("type", "token", "rules", List.of(rule("pattern", "^cus_[a-z0-9]{4,24}$"))))),
+                "models", List.of(
+                        Map.of("name", "AmlScreening", "properties", List.of(
+                                property("id", "String", true),
+                                Map.of("name", "customerId", "type", "#Customer", "required", true,
+                                        "rules", List.of(rule("endsWith", "eu"))))),
+                        Map.of("name", "Customer", "properties", List.of(
+                                Map.of("name", "id", "type", "customerId", "key", true,
+                                        "rules", List.of(rule("startsWith", "cus_"))))))));
+
+        DomainModel aml = d.model("AmlScreening");
+        Property customerId = property(aml, "customerId");
+        assertEquals(FieldType.STRING, customerId.type());
+        assertEquals(List.of("maxLength", "pattern", "startsWith", "endsWith"),
+                customerId.rules().stream().map(dev.regl.Rule::code).toList(),
+                "the field type's base first, then the field type, the key's own, the reference's own");
+        assertTrue(DrefValidator.validateInstance(Map.of("id", "a1", "customerId", "cus_4471eu"), aml).isValid());
+        ValidationResult wrong = DrefValidator.validateInstance(Map.of("id", "a1", "customerId", "4471eu"), aml);
+        assertEquals(List.of("customerId"), wrong.errors().stream().map(ValidationError::field).distinct().toList());
+        assertEquals(List.of("customerId"), DrefValidator.validateInstance(
+                Map.of("id", "a1", "customerId", "cus_4471"), aml).errors().stream().map(ValidationError::field).toList(),
+                "its own rules still apply");
+        assertTrue(d.validate().isValid(), d.validate().errors().toString());
+    }
+
+    @Test
+    void aReferenceToAReferenceFollowsTheEndKeyAndLeavesTheKeysMarkersBehind() {
+        DrefDomain d = DrefDomain.from(domain(List.of(
+                Map.of("name", "Merchant", "properties", List.of(
+                        property("opened", "String", false),
+                        Map.of("name", "id", "type", "String", "key", true, "rules", List.of(
+                                rule("startsWith", "mrc_"), Map.of("type", "immutable"), rule("contains", "$opened"))))),
+                Map.of("name", "Store", "properties", List.of(property("merchant", "#Merchant", true))),
+                Map.of("name", "Visit", "properties", List.of(
+                        property("id", "String", true),
+                        Map.of("name", "store", "type", "#Store", "required", true))))));
+
+        Property store = property(d.model("Visit"), "store");
+        assertEquals(List.of("startsWith"), store.rules().stream().map(dev.regl.Rule::code).toList(),
+                "immutable and a rule naming a sibling stay with the key");
+        assertFalse(store.isImmutable());
+        assertTrue(property(d.model("Merchant"), "id").isImmutable());
+        assertFalse(DrefValidator.validateInstance(Map.of("id", "v1", "store", "berlin_kiosk"), d.model("Visit")).isValid());
+        assertTrue(DrefValidator.validateInstance(Map.of("id", "v1", "store", "mrc_berlin_kiosk"), d.model("Visit")).isValid());
+        assertTrue(d.validate().isValid(), d.validate().errors().toString());
+    }
+
+    @Test
+    void aReferenceCycleIsAStringWithNoRules() {
+        DrefDomain d = DrefDomain.from(domain(List.of(
+                Map.of("name", "Left", "properties", List.of(Map.of("name", "right", "type", "#Right", "key", true,
+                        "rules", List.of(rule("minLength", 2))))),
+                Map.of("name", "Right", "properties", List.of(Map.of("name", "left", "type", "#Left", "key", true))))));
+        Property right = property(d.model("Left"), "right");
+        assertEquals(FieldType.STRING, right.type());
+        assertEquals(List.of("minLength"), right.rules().stream().map(dev.regl.Rule::code).toList(),
+                "the cycle adds nothing; the property keeps its own");
+        assertEquals(List.of(), property(d.model("Right"), "left").rules());
     }
 
     /**

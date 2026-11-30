@@ -273,14 +273,19 @@ public class DrefDomain {
 
     private static final java.util.regex.Pattern MODEL_NAME = java.util.regex.Pattern.compile("[A-Z][a-zA-Z0-9_]*");
 
+    /** What a model reference validates as: the referenced key's type and the rules that key follows. */
+    private record ReferencedKey(FieldType type, List<Rule> rules) {
+        static final ReferencedKey UNRESOLVED = new ReferencedKey(FieldType.STRING, List.of());
+    }
+
     /**
-     * The type a model reference validates as: the referenced model's key property's type
-     * (its first property when it declares no key), following references and domain field
-     * types; {@code String} when that is itself unresolvable (a reference cycle). The
-     * referenced model must be declared in the same document (specification §3.1).
+     * What a model reference validates as (specification §3.1): the referenced model's key
+     * property (its first property when it declares no key), with that key's type and the
+     * rules it follows, following references and domain field types. The referenced model
+     * must be declared in the same document.
      */
-    private static FieldType referenceType(String where, String typeLabel, Map<String, DomainFieldType> fieldTypes,
-                                           Map<String, Map<String, Object>> models) {
+    private static ReferencedKey referencedKey(String where, String typeLabel, Map<String, DomainFieldType> fieldTypes,
+                                               Map<String, Map<String, Object>> models) {
         String target = typeLabel.substring(MODEL_REFERENCE_PREFIX.length());
         if (!MODEL_NAME.matcher(target).matches()) {
             throw new IllegalArgumentException("Property '" + where + "' has an invalid model reference '" + typeLabel
@@ -290,33 +295,57 @@ public class DrefDomain {
             throw new IllegalArgumentException("Property '" + where + "' references unknown model '" + typeLabel
                     + "' (declare the model in this domain).");
         }
-        return keyType(target, fieldTypes, models, new LinkedHashSet<>());
+        ReferencedKey key = keyOf(target, fieldTypes, models, new LinkedHashSet<>());
+        return key != null ? key : ReferencedKey.UNRESOLVED;
     }
 
-    private static FieldType keyType(String modelName, Map<String, DomainFieldType> fieldTypes,
-                                     Map<String, Map<String, Object>> models, Set<String> seen) {
-        if (!seen.add(modelName)) return FieldType.STRING;
+    /**
+     * The key of {@code modelName}: its type, and its rules, those of its field type first
+     * (or, for a key that is itself a reference, those of the key it references), then its
+     * own. {@code immutable} and a rule whose parameter names a sibling ({@code $field})
+     * stay with the key: they say nothing about a value held by another model. Null when
+     * the key cannot be resolved (a reference cycle): the reference is then a
+     * {@code String} with no rules of the key.
+     */
+    private static ReferencedKey keyOf(String modelName, Map<String, DomainFieldType> fieldTypes,
+                                       Map<String, Map<String, Object>> models, Set<String> seen) {
+        if (!seen.add(modelName)) return null;
         Map<String, Object> model = models.get(modelName);
-        if (model == null) return FieldType.STRING;
+        if (model == null) return null;
         List<?> properties = list(model.get("properties"));
         Map<String, Object> key = null;
         for (Object raw : properties) {
             Map<String, Object> p = mapOf(raw);
-            if (bool(p.get("key"))) {
+            if (p != null && bool(p.get("key"))) {
                 key = p;
                 break;
             }
         }
         if (key == null && !properties.isEmpty()) key = mapOf(properties.get(0));
         String label = key != null ? str(key, "type") : null;
-        if (label == null) return FieldType.STRING;
-        FieldType builtin = FieldType.fromLabelOrNull(label);
-        if (builtin != null) return builtin;
-        if (label.startsWith(MODEL_REFERENCE_PREFIX)) {
-            return keyType(label.substring(MODEL_REFERENCE_PREFIX.length()), fieldTypes, models, seen);
+        if (label == null) return null;
+
+        FieldType type = FieldType.fromLabelOrNull(label);
+        List<Rule> rules = new ArrayList<>();
+        if (type == null && label.startsWith(MODEL_REFERENCE_PREFIX)) {
+            ReferencedKey referenced = keyOf(label.substring(MODEL_REFERENCE_PREFIX.length()), fieldTypes, models, seen);
+            if (referenced == null) return null;
+            type = referenced.type();
+            rules.addAll(referenced.rules());
+        } else if (type == null) {
+            DomainFieldType macro = fieldTypes.get(label);
+            if (macro == null) return null; // the key's own parse reports it
+            type = macro.type();
+            rules.addAll(macro.rules());
         }
-        DomainFieldType macro = fieldTypes.get(label);
-        return macro != null ? macro.type() : FieldType.STRING;
+        rules.addAll(parseRules(list(key.get("rules"))));
+        rules.removeIf(rule -> IMMUTABLE_RULE.equals(rule.code()) || namesSibling(rule));
+        return new ReferencedKey(type, List.copyOf(rules));
+    }
+
+    /** Whether a rule's parameter names a sibling property ({@code "$startDate"}). */
+    private static boolean namesSibling(Rule rule) {
+        return rule.value() instanceof String s && s.startsWith("$");
     }
 
     private static Property parseProperty(String modelName, Map<String, Object> property,
@@ -328,9 +357,11 @@ public class DrefDomain {
             throw new IllegalArgumentException("Property requires a 'name' and a 'type'.");
         }
         DomainFieldType macro = null;
+        ReferencedKey referenced = null;
         FieldType type = FieldType.fromLabelOrNull(typeLabel);
         if (type == null && typeLabel.startsWith(MODEL_REFERENCE_PREFIX)) {
-            type = referenceType(modelName + "." + propertyName, typeLabel, fieldTypes, models);
+            referenced = referencedKey(modelName + "." + propertyName, typeLabel, fieldTypes, models);
+            type = referenced.type();
         } else if (type == null) {
             macro = fieldTypes.get(typeLabel);
             if (macro == null) {
@@ -351,6 +382,11 @@ public class DrefDomain {
         if (macro != null) {
             for (Rule rule : macro.rules()) {
                 addRule(builder, rule);
+            }
+        }
+        if (referenced != null) {
+            for (Rule rule : referenced.rules()) {
+                builder.addRule(rule);
             }
         }
         for (Object rawRule : list(property.get("rules"))) {

@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoField;
+import java.time.temporal.TemporalAccessor;
 import java.util.Map;
 
 /**
@@ -15,6 +17,10 @@ import java.util.Map;
  * representation), or the named epoch forms {@code epoch} (Unix seconds) and
  * {@code epochMillis} (Unix milliseconds), whose values are whole numbers
  * rather than strings.
+ *
+ * <p>A value in the ISO form of a {@code DateTime}, {@code YYYY-MM-DDTHH:mm:ssZ}, may
+ * carry a fraction of a second after its seconds, one to nine digits
+ * ({@code 2026-09-08T10:00:00.250Z}). A {@code Date} and a {@code Time} take none.
  */
 public record Formats(String date, String time, String dateTime) {
 
@@ -112,14 +118,15 @@ public record Formats(String date, String time, String dateTime) {
     /**
      * Parses the value as the domain's format for the given temporal field type.
      * Returns a {@link LocalDateTime}, {@link LocalDate} or {@link LocalTime}
-     * depending on the field type. Only valid for non-epoch formats.
+     * depending on the field type. Only valid for non-epoch formats. A fraction of a
+     * second on a {@code DateTime} in the ISO form is read into the result.
      */
     public Object parse(FieldType type, String value) {
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern(drefToJavaPattern(stringPattern(type)));
+        TemporalAccessor read = dev.regl.TemporalFormats.parse(stringPattern(type), value);
         return switch (type) {
-            case DATE -> LocalDate.parse(value, formatter);
-            case TIME -> LocalTime.parse(value, formatter);
-            default -> formatter.parseBest(value, LocalDateTime::from, LocalDate::from);
+            case DATE -> LocalDate.from(read);
+            case TIME -> LocalTime.from(read);
+            default -> read.isSupported(ChronoField.SECOND_OF_DAY) ? LocalDateTime.from(read) : LocalDate.from(read);
         };
     }
 

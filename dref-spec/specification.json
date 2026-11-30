@@ -29,7 +29,7 @@
           "formats": {
             "type": "object",
             "required": false,
-            "description": "Format conventions for the Date, Time, and DateTime field types across all models in this domain. Each slot is a dref token pattern (YYYY MM DD HH mm ss), the named form 'iso8601' (that value kind's ISO-8601 representation), or the named epoch forms 'epoch' (Unix seconds) and 'epochMillis' (Unix milliseconds) whose values are whole numbers rather than strings.",
+            "description": "Format conventions for the Date, Time, and DateTime field types across all models in this domain. Each slot is a dref token pattern (YYYY MM DD HH mm ss), the named form 'iso8601' (that value kind's ISO-8601 representation), or the named epoch forms 'epoch' (Unix seconds) and 'epochMillis' (Unix milliseconds) whose values are whole numbers rather than strings. A DateTime in the ISO form (YYYY-MM-DDTHH:mm:ssZ) may carry a fraction of a second after its seconds, one to nine digits.",
             "properties": {
               "date": {
                 "type": "string",
@@ -246,6 +246,18 @@
           {
             "type": "greaterThan",
             "param": "$startDate"
+          }
+        ]
+      }
+    },
+    "rulesThatCannotRun": {
+      "description": "A rule that no value could be checked against is an error of the document: validateModel and validateDomain report 'unknownRule' (its type is not a rule of Regl's catalog, nor in Java a custom rule registered with Regl), 'ruleType' (its Regl targetType does not fit the property's values: STRING rules on String, Date, DateTime and Time, DATETIME rules on those under an epoch or epochMillis domain format, NUMBER rules on Number and Integer, BOOLEAN rules on Boolean, ANY rules on every type, LIST rules on a list itself, every other rule on each element of a list) and 'rulePattern' (a pattern that is not a regular expression or is longer than Regl's 1000 characters). Rules a property gets from its field type or from the key it references must fit it too; immutable is DRef's marker, not a rule, and a pattern naming a sibling ('$field') is not compiled.",
+      "example": {
+        "name": "id",
+        "type": "String",
+        "rules": [
+          {
+            "type": "positive"
           }
         ]
       }
