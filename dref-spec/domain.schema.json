@@ -109,6 +109,10 @@
             "type": "string",
             "pattern": "^[A-Z][a-zA-Z0-9_]*$"
           },
+          "description": {
+            "type": "string",
+            "description": "What the model is, for the people who read the domain."
+          },
           "scope": {
             "type": "string",
             "pattern": "^[a-z0-9_-]+$",
@@ -267,6 +271,10 @@
                 },
                 "required": {
                   "type": "boolean"
+                },
+                "id": {
+                  "type": "string",
+                  "description": "A host's own stable identity for the property. Carried, never read."
                 },
                 "key": {
                   "type": "boolean"

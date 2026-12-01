@@ -146,7 +146,7 @@ test('react: property type editor offers cross-model references and validates th
     ],
   };
   const html = renderToString(React.createElement(DomainComposer, { initial: doc }));
-  assert.match(html, /<option value="#Customer">/);
+  assert.match(html, /<option value="#Customer" title="A reference: the key of Customer, with its type and rules\.">/, 'each type says what it holds');
   assert.match(html, /Model references/);
   assert.doesNotMatch(html, /unknownModelReference/);
   assert.match(html, /Valid/);
@@ -160,4 +160,113 @@ test('react: an undeclared model reference is reported as an issue', () => {
   const idx = indexIssues(doc);
   const issues = idx.byModel.get(0) ?? [];
   assert.ok(issues.some((i) => i.rule === 'unknownModelReference' && i.target.property === 'customerId'));
+});
+test('react: a host that fixes the formats hides them in the domain settings', () => {
+  const doc = { name: 'Inv', scopes: [], models: [] };
+  const shown = renderToString(React.createElement(DomainComposer, { initial: doc, initialSelection: { kind: 'domain' } }));
+  assert.match(shown, /Default formats/);
+  const hidden = renderToString(React.createElement(DomainComposer, { initial: doc, initialSelection: { kind: 'domain' }, showFormats: false }));
+  assert.doesNotMatch(hidden, /Default formats/);
+  assert.match(hidden, /Field types|field types/i);
+});
+
+test('react: a model offers a record to try, and a read-only document shows it', () => {
+  const doc = {
+    name: 'Inventory', scopes: [],
+    models: [{ name: 'Item', properties: [
+      { name: 'id', type: 'String', required: true, key: true, rules: [{ type: 'pattern', param: '^itm_[a-z0-9]{6}$' }] },
+      { name: 'quantity', type: 'Integer', rules: [{ type: 'positive' }] },
+    ] }],
+  };
+  const editing = renderToString(React.createElement(DomainComposer, { initial: doc }));
+  assert.match(editing, /role="tab"[^>]*>Try</, 'a tab beside Fields and Mappings');
+  assert.doesNotMatch(editing, /<h4>Try a record<\/h4>/, 'made when the tab is opened');
+  const reading = renderToString(React.createElement(DomainComposer, { initial: doc, editable: false }));
+  assert.match(reading, /<h4>Try a record<\/h4>/);
+  assert.match(reading, /itm_abcdef/, 'the example follows the pattern of the key');
+  assert.match(reading, /This record is valid\./);
+  const mappings = renderToString(React.createElement(DomainComposer, { initial: doc, mode: 'mappings' }));
+  assert.doesNotMatch(mappings, />Try</, 'the mapping console is about mappings only');
+});
+
+test('react: hints where the models disagree, and a host that turns them off', () => {
+  const doc = {
+    name: 'Shop', scopes: [],
+    models: [
+      { name: 'Supplier', properties: [{ name: 'id', type: 'String', key: true }, { name: 'email', type: 'String' }] },
+      { name: 'Customer', properties: [{ name: 'id', type: 'String', key: true }, { name: 'email', type: 'String', rules: [{ type: 'email' }, { type: 'lowercase' }] }] },
+    ],
+  };
+  const model = renderToString(React.createElement(DomainComposer, { initial: doc }));
+  assert.match(model, /has no rules here; in Customer it is checked \(email, lowercase\)\./);
+  assert.match(model, />Make field type email</);
+  assert.match(model, /data-status="valid"/, 'a hint is not an issue: the domain is valid');
+  const settings = renderToString(React.createElement(DomainComposer, { initial: doc, initialSelection: { kind: 'domain' } }));
+  assert.match(settings, /<h4>Hints<\/h4>/);
+  assert.match(settings, /<code>Supplier\.email<\/code>/, 'the domain lists them all, each with its place');
+  for (const off of [{ showHints: false }, { editable: false }, { mode: 'mappings' }]) {
+    const html = renderToString(React.createElement(DomainComposer, { initial: doc, ...off }));
+    assert.doesNotMatch(html, /has no rules here/, JSON.stringify(off));
+  }
+});
+
+test('react: every choice says what it means: rules, authority, types', () => {
+  const doc = {
+    name: 'Shop', scopes: [],
+    defaults: { fields: { customerId: { type: 'String', rules: [{ type: 'pattern', param: '^cus_' }, { type: 'maxLength', param: 28 }] } } },
+    models: [{ name: 'Customer', authority: 'external', properties: [
+      { name: 'id', type: 'customerId', key: true, required: true },
+      { name: 'nickname', type: 'String', rules: [{ type: 'minLength', param: 3 }, { type: 'trimmed' }] },
+      { name: 'seen', type: 'DateTime' },
+    ] }],
+  };
+  // Reading: a field type's rule chips carry their sentences, with the value in place
+  const reading = renderToString(React.createElement(DomainComposer, { initial: doc, editable: false, initialSelection: { kind: 'domain' } }));
+  assert.match(reading, /title="Requires text to match the regular expression: \^cus_\."/);
+  assert.match(reading, /title="Requires text to be no longer than 28 characters\."/);
+  // Editing: a type says what it holds, a field type what it comes down to
+  const editing = renderToString(React.createElement(DomainComposer, { initial: doc }));
+  assert.match(editing, /<option value="Integer" title="A whole number\.">/);
+  assert.match(editing, /<option value="DateTime" title="A moment in time, written as YYYY-MM-DDTHH:mm:ssZ\.">/);
+  assert.match(editing, /<option value="customerId" title="A field type of this domain: String, pattern, maxLength\.">/);
+  // The domain settings: the rule picker of a field type reads as a glossary
+  const settings = renderToString(React.createElement(DomainComposer, { initial: doc, initialSelection: { kind: 'domain' } }));
+  assert.match(settings, /<option value="email" title="Requires a valid email address format\.">email — Requires a valid email address format\.<\/option>/);
+  assert.match(settings, /minLength — Requires text to be at least … characters\./);
+  assert.match(settings, /immutable — Marks a value that is written once and not changed afterwards\./);
+  assert.doesNotMatch(settings, /<option value="pattern"/, 'a rule the field type has already is not offered again');
+  // A host's own words for a rule replace the catalogue's
+  const own = renderToString(React.createElement(DomainComposer, { initial: doc, initialSelection: { kind: 'domain' }, labels: { 'rule.email': 'An e-mail address.' } }));
+  assert.match(own, /email — An e-mail address\./);
+});
+
+test('react: ready-made field types are offered in the domain settings, each with what it holds', () => {
+  const doc = { name: 'Shop', scopes: [], defaults: { fields: { email: { type: 'String', rules: [{ type: 'email' }] } } },
+    models: [{ name: 'Customer', properties: [{ name: 'id', type: 'String', key: true }, { name: 'email', type: 'String' }] }] };
+  const settings = renderToString(React.createElement(DomainComposer, { initial: doc, initialSelection: { kind: 'domain' } }));
+  assert.match(settings, /aria-label="Add a ready-made type"/);
+  assert.match(settings, /<option value="currencyCode" title="A currency as three capital letters \(ISO 4217\): EUR, SEK\.">currencyCode — A currency as three capital letters \(ISO 4217\): EUR, SEK\.<\/option>/);
+  assert.match(settings, /amountMinor — An amount of money/);
+  assert.doesNotMatch(settings, /<option value="email" title="An e-mail address\."/, 'one the domain has already is not offered');
+  assert.match(settings, /is a String here; the domain has a field type email\./, 'and the property that could use it is told so');
+  const own = renderToString(React.createElement(DomainComposer, { initial: doc, initialSelection: { kind: 'domain' }, labels: { 'starter.slug': 'A short name for an address.' } }));
+  assert.match(own, /slug — A short name for an address\./);
+  const reading = renderToString(React.createElement(DomainComposer, { initial: doc, editable: false, initialSelection: { kind: 'domain' } }));
+  assert.doesNotMatch(reading, /Add a ready-made type/);
+});
+
+test('react: a domain without models offers whole samples to start from', () => {
+  const empty = { name: 'Mine', scopes: [{ name: 'default' }], models: [] };
+  const html = renderToString(React.createElement(DomainComposer, { initial: empty }));
+  assert.match(html, /<h4>Start from a sample<\/h4>/);
+  assert.match(html, /<strong>Online shop<\/strong>/);
+  assert.match(html, /<strong>Bookings<\/strong>/);
+  assert.match(html, /<strong>Support desk<\/strong>/);
+  assert.match(html, /Product · Customer · Order · OrderLine/, 'each says which models it brings');
+  const own = renderToString(React.createElement(DomainComposer, { initial: empty, labels: { 'sample.shop': 'A shop.' } }));
+  assert.match(own, /<span>A shop\.<\/span>/);
+  const filled = { name: 'Mine', scopes: [], models: [{ name: 'Item', properties: [{ name: 'id', type: 'String', key: true }] }] };
+  for (const props of [{ initial: filled, initialSelection: { kind: 'domain' } }, { initial: empty, showSamples: false }, { initial: empty, editable: false }]) {
+    assert.doesNotMatch(renderToString(React.createElement(DomainComposer, props)), /Start from a sample/);
+  }
 });

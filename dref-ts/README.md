@@ -82,16 +82,97 @@ const { isValid, errors, instance } = mapInstance(stripePayload, mapping);
 import { validateDomain, validateModel, resolveModels } from '@dref/validator';
 
 // validateDomain(document):       validates a whole Domain Document envelope
-// validateModel(model):           validates a model (after resolving default field types)
-// resolveModels(domain):          expands defaults.fields into concrete models
+// validateModel(model, formats?): validates a model (after resolving default field types)
+// resolveModels(domain):          expands defaults.fields and #Model references into concrete models
 // validateMappingDefinition(m):   validates a mapsFrom mapping definition
 ```
+
+Both report a rule that cannot run on its property (`unknownRule`, `ruleType`, `rulePattern`;
+specification §4.7). `validateDomain` also checks the rules a property gets from its field type
+or its referenced key, against its expanded type, and reports those as `Model.property`.
+
+## An example record
+
+```ts
+import { exampleInstance, resolveModels, validateInstance } from '@dref/validator';
+
+const record = exampleInstance(domain, 'Customer');
+// { id: 'cus_abcdef', email: 'ana@example.com', status: 'active', ... }
+
+const model = resolveModels(domain).find((m) => m.name === 'Customer')!;
+validateInstance(record, model, undefined, domain.defaults?.formats).isValid; // true
+```
+
+`exampleInstance` makes one value per property from its type, its field type's rules and its own, and the domain's formats: bounds, lengths, prefixes, enums, lists with their range, a `#Model` reference as an example of that model's key, and a text for most `pattern` rules. The same domain gives the same record every time, which makes it usable in documents and tests. It is a starting point: a pattern with a lookaround or a back-reference, or rules that contradict each other, leave a value that `validateInstance` reports, so check the record before relying on it.
+
+## Coherence hints
+
+```ts
+import { coherenceHints, applyFieldType, fromDocument, toDocument } from '@dref/validator';
+
+const hints = coherenceHints(domain);
+// [{ model: 'Supplier', property: 'email', rule: 'sameNameRules',
+//    message: "'email' has no rules here; in Customer it is checked (email, lowercase).",
+//    others: [{ model: 'Customer', property: 'email' }],
+//    fieldType: { name: 'email', definition: { type: 'String', rules: [...] }, members: [...] } }]
+
+const settled = toDocument(applyFieldType(fromDocument(domain), hints[0].fieldType!));
+```
+
+`coherenceHints` reads the whole domain and reports what a reader of it would notice, which no model shows on its own:
+
+| Rule | Reported on a property when |
+| --- | --- |
+| `sameNameType` | a property of the same name has another type (or is a list) in another model |
+| `sameNameRules` | it has no rules, and a property of the same name and type is checked in another model |
+| `repeatedRules` | its own rules (a `pattern`, an `enum`, or two rules and more) are written on other properties too |
+| `namedFieldType` | the domain has a field type of the property's own name and base type, and the property is plain or writes out the same rules by hand |
+
+Types are compared after field types and `#Model` references are resolved, so a reference agrees with the key it refers to. Two models' keys are never compared with each other. A hint is not a validation issue: `validateDomain` does not report it. `fieldType` is what would make the properties one definition, when their types agree: a field type to make (`definition`), one the domain already declares, or a `#Model` reference; `applyFieldType` follows it on a draft.
+
+## Field types to start from
+
+```ts
+import { STARTER_FIELD_TYPES } from '@dref/validator';
+
+const currency = STARTER_FIELD_TYPES.find((s) => s.name === 'currencyCode')!;
+// { name: 'currencyCode', description: 'A currency as three capital letters (ISO 4217): EUR, SEK.',
+//   definition: { type: 'String', rules: [{ type: 'pattern', param: '^[A-Z]{3}$' }] } }
+domain.defaults = { ...domain.defaults, fields: { ...domain.defaults?.fields, [currency.name]: currency.definition } };
+```
+
+`STARTER_FIELD_TYPES` are the values most domains define again, each written the way its standard writes it: `email`, `url`, `uuid`, `countryCode` (ISO 3166-1), `currencyCode` (ISO 4217), `languageCode` (BCP-47), `amountMinor` (money in its currency's smallest unit, a whole number from zero), `percentage` (0 to 100), `phoneNumber` (E.164), `slug`, `nonEmptyText`. They are a starting point, not part of the specification: a domain copies the ones it needs into `defaults.fields` and owns them from then on.
+
+## Domains to start from
+
+```ts
+import { SAMPLE_DOMAINS, applySample, fromDocument, toDocument } from '@dref/validator';
+
+const shop = SAMPLE_DOMAINS.find((s) => s.id === 'shop')!;   // also 'bookings' and 'support'
+shop.document;                                              // a whole, valid DomainDocument
+const mine = toDocument(applySample(fromDocument(myEmptyDomain), shop));
+```
+
+`SAMPLE_DOMAINS` are three small, whole domains, each valid, each with an example record that passes for every model, and none with a coherence hint: they show how a domain agrees with itself. `applySample` starts a draft from one: the sample's models, its scopes beside the draft's own, its field types where the draft has none of that name; the draft keeps its name, version, description and formats.
+
+## What a rule asks
+
+```ts
+import { RULE_CATALOG, describeRule } from '@dref/validator';
+
+RULE_CATALOG.minLength;            // { name: 'Minimum Length', description: 'Requires text to be at least {value} characters.' }
+describeRule('minLength', 12);     // 'Requires text to be at least 12 characters.'
+describeRule('range', { min: 2 }); // 'Restricts the number of items in a list to the range 2 or more.'
+```
+
+`RULE_CATALOG` holds every rule's name and sentence, in the words of regl's catalogue, and DRef's marker `immutable`. `describeRule` puts a rule's parameter in its sentence (a list as its items, a range as its bounds, `$field` as the value of that field; "…" while there is none).
 
 ## Rule / Transformation Catalog Keep-in-Sync
 
 Every rule (type, parameter type, or name change) inherited from the Regl specification
-must be reflected in `src/types.ts` (rule unions) and `src/validator.ts`, with test coverage
-in `test/validator.test.mjs`. The `warnOnly` severity flag mirrors `DrefRule.warnOnly` and the
+must be reflected in `src/types.ts` (rule unions), `src/validator.ts` and `src/catalog.ts`
+(its name and sentence; `test/catalog.test.mjs` compares them with regl's file when regl is
+checked out beside dref), with test coverage in `test/validator.test.mjs`. The `warnOnly` severity flag mirrors `DrefRule.warnOnly` and the
 `errors` vs `warnings` split in validation results.
 
 Every transformation in `dref-spec/transformations-catalog.json` must be reflected in

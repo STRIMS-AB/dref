@@ -294,21 +294,25 @@ export function NumberInput({ value, onChange, placeholder, ariaLabel, integer }
   );
 }
 
-export function Select({ editable, value, options, onChange, small, mono, ariaLabel, placeholder }: {
+export function Select({ editable, value, options, onChange, small, mono, ariaLabel, placeholder, title }: {
   editable: boolean;
   value: string | undefined;
-  options: (string | { value: string; label: string; group?: string })[];
+  /** `title` says what an option means: the browser shows it where it can, on the option and on the control. */
+  options: (string | { value: string; label: string; group?: string; title?: string })[];
   onChange: (v: string) => void;
   small?: boolean;
   mono?: boolean;
   ariaLabel?: string;
   placeholder?: string;
+  /** What the chosen value means; without it, the chosen option's own title. */
+  title?: string;
 }) {
   const field = useContext(FieldContext);
-  const norm = options.map((o) => (typeof o === 'string' ? { value: o, label: o, group: undefined as string | undefined } : o));
+  const norm = options.map((o) => (typeof o === 'string' ? { value: o, label: o, group: undefined as string | undefined, title: undefined as string | undefined } : o));
+  const said = title ?? norm.find((o) => o.value === (value ?? ''))?.title;
   if (!editable) {
     const hit = norm.find((o) => o.value === (value ?? ''));
-    return <span className={cx('dc-value', mono && 'dc-mono', !value && 'dc-muted')}>{hit?.label ?? value ?? '—'}</span>;
+    return <span className={cx('dc-value', mono && 'dc-mono', !value && 'dc-muted')} title={said}>{hit?.label ?? value ?? '—'}</span>;
   }
   const groups: { group?: string; items: typeof norm }[] = [];
   for (const o of norm) {
@@ -322,6 +326,7 @@ export function Select({ editable, value, options, onChange, small, mono, ariaLa
     <select
       className={cx('dc-select', small && 'dc-select-sm', mono && 'dc-mono')}
       value={current}
+      title={said}
       aria-label={ariaLabel}
       aria-labelledby={ariaLabel ? undefined : field.labelId}
       aria-describedby={field.descriptionId}
@@ -332,10 +337,10 @@ export function Select({ editable, value, options, onChange, small, mono, ariaLa
       {groups.map((g, i) =>
         g.group ? (
           <optgroup key={i} label={g.group}>
-            {g.items.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            {g.items.map((o) => <option key={o.value} value={o.value} title={o.title}>{o.label}</option>)}
           </optgroup>
         ) : (
-          g.items.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)
+          g.items.map((o) => <option key={o.value} value={o.value} title={o.title}>{o.label}</option>)
         )
       )}
     </select>

@@ -302,6 +302,9 @@ function formatEpoch(epoch: number, output: string): any {
  * Returns a UTC-anchored Date, or null when the input does not match.
  */
 function parseDref(input: string, pattern: string): Date | null {
+  // A value in the ISO form of a DateTime may carry a fraction of a second after its
+  // seconds, one to nine digits. The result is written to the second, so it is dropped.
+  if (pattern === ISO_FORMATS.dateTime) input = input.replace(/\.\d{1,9}Z$/, 'Z');
   const tokens = ['YYYY', 'MM', 'DD', 'HH', 'mm', 'ss'];
   let regex = '';
   const order: { token: string; group: number }[] = [];

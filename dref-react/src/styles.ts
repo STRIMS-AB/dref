@@ -269,6 +269,32 @@ tr.dc-row-drop + tr.dc-detail > td { box-shadow: inset 0 2px 0 var(--dc-accent);
 }
 .dc-json-editor:focus { border-color: var(--dc-accent); }
 .dc-json-error { color: var(--dc-danger); font-size: 12.5px; font-family: var(--dc-mono); }
+
+/* coherence hints: softer than issues, they refuse nothing */
+.dc-coherence { border: 1px solid color-mix(in srgb, var(--dc-accent) 30%, transparent); background: color-mix(in srgb, var(--dc-accent) 5%, transparent); border-radius: var(--dc-radius); padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; }
+.dc-coherence-hint { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 12.5px; }
+.dc-coherence-mark { color: var(--dc-accent); font-weight: 700; }
+.dc-coherence-hint code { font-family: var(--dc-mono); font-size: 11.5px; color: var(--dc-muted); }
+.dc-coherence-hint button.dc-link { text-align: left; }
+.dc-coherence-hint .dc-btn { margin-left: auto; }
+
+/* sample domains: what an empty domain offers to start from */
+.dc-sample-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.dc-sample {
+  /* Its own alignment, whatever a host's button styles centre */
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 4px; text-align: left;
+  padding: 12px 14px; cursor: pointer; height: auto; min-height: 0; white-space: normal; font: inherit;
+  border: 1px solid var(--dc-border); border-radius: var(--dc-radius); background: var(--dc-bg); color: var(--dc-text);
+}
+.dc-sample:hover { border-color: var(--dc-accent); background: var(--dc-bg-hover); }
+.dc-sample strong { font-size: 13.5px; font-weight: 600; }
+.dc-sample span { font-size: 12px; color: var(--dc-muted); }
+.dc-sample .dc-sample-models { font-family: var(--dc-mono); font-size: 11px; }
+
+/* Try a record */
+.dc-try { display: flex; flex-direction: column; gap: 10px; }
+.dc-try .dc-try-editor { flex: none; min-height: 0; height: auto; }
+.dc-try-ok { font-size: 12.5px; color: var(--dc-success, #16a34a); font-weight: 600; }
 .dc-dropzone { outline: 2px dashed var(--dc-accent); outline-offset: -6px; }
 
 /* Dashboard workspace hierarchy */
@@ -314,6 +340,8 @@ tr.dc-row-drop + tr.dc-detail > td { box-shadow: inset 0 2px 0 var(--dc-accent);
   .dc-panel-head > div:first-child { min-width: 0; }
 }
 @container (max-width: 520px) {
+  /* The title keeps the whole line; a panel's actions go under it instead of squeezing it */
+  .dc-panel-head > div:first-child { flex-basis: 100%; }
   .dc-body { display: flex; flex-direction: column; }
   .dc-sidebar { max-height: 190px; flex-shrink: 0; overflow: auto; border-right: 0; border-bottom: 1px solid var(--dc-border); }
   .dc-main { flex: 1; }

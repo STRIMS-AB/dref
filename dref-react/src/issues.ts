@@ -1,5 +1,5 @@
-import { validateDomain, validateModel, validateMappingDefinition } from '@dref/validator';
-import type { DomainDocument, DomainModel, ValidationResult } from '@dref/validator';
+import { coherenceHints, validateDomain, validateModel, validateMappingDefinition } from '@dref/validator';
+import type { CoherenceHint, DomainDocument, DomainModel, ValidationResult } from '@dref/validator';
 
 export type IssueTarget =
   | { kind: 'domain' }
@@ -27,7 +27,7 @@ const MODEL_LEVEL = (field: string, rule: string): boolean =>
   field === 'count' ||
   (field === 'key' && rule === 'required');
 
-const DOMAIN_MODEL_RULES = new Set(['duplicateModel', 'unknownScope', 'unknownFieldType', 'modelReference', 'unknownModelReference']);
+const DOMAIN_MODEL_RULES = new Set(['duplicateModel', 'unknownScope', 'unknownFieldType', 'modelReference', 'unknownModelReference', 'unknownRule', 'ruleType', 'rulePattern']);
 
 function safe<T>(fn: () => T, fallback: T): T {
   try {
@@ -35,6 +35,31 @@ function safe<T>(fn: () => T, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+/** Where the models disagree or repeat each other, by the model each hint is about. */
+export interface HintIndex {
+  all: CoherenceHint[];
+  byModel: Map<number, CoherenceHint[]>;
+}
+
+export const NO_HINTS: HintIndex = { all: [], byModel: new Map() };
+
+/**
+ * The domain's coherence hints, for the designer to show beside the model they are
+ * about. They are not issues: the document is valid with them, and they change neither
+ * the status nor what can be saved.
+ */
+export function indexHints(doc: DomainDocument): HintIndex {
+  const all = safe(() => coherenceHints(doc), [] as CoherenceHint[]);
+  if (all.length === 0) return NO_HINTS;
+  const indexOf = new Map((doc.models ?? []).map((m, i) => [m.name, i] as const));
+  const byModel = new Map<number, CoherenceHint[]>();
+  for (const hint of all) {
+    const index = indexOf.get(hint.model);
+    if (index !== undefined) byModel.set(index, [...(byModel.get(index) ?? []), hint]);
+  }
+  return { all, byModel };
 }
 
 /**
@@ -49,7 +74,7 @@ export function indexIssues(doc: DomainDocument, extra?: ValidationResult): Issu
   const domain = safe(() => validateDomain(doc), { isValid: false, errors: [], warnings: [] } as ValidationResult);
   const models: DomainModel[] = doc.models ?? [];
   const scopes = doc.scopes ?? [];
-  const modelResults = models.map((m) => safe(() => validateModel(m), { isValid: true, errors: [], warnings: [] } as ValidationResult));
+  const modelResults = models.map((m) => safe(() => validateModel(m, doc.defaults?.formats), { isValid: true, errors: [], warnings: [] } as ValidationResult));
   const mappingsByModel = models.map((m) => (m.mapsFrom ?? []).map((mp) => safe(() => validateMappingDefinition(mp), { isValid: true, errors: [], warnings: [] } as ValidationResult)));
   const diagnosticKey = (e: { field: string; rule: string; message: string }) => `${e.field}|${e.rule}|${e.message}`;
   const modelErrorKeys = new Set([...modelResults, ...mappingsByModel.flat()].flatMap((r) => r.errors).map(diagnosticKey));

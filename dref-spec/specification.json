@@ -116,6 +116,11 @@
         "pattern": "^[A-Z][a-zA-Z0-9_]*$",
         "description": "PascalCase alphanumeric model identifier, unique within the domain."
       },
+      "description": {
+        "type": "string",
+        "required": false,
+        "description": "What the model is, for the people who read the domain."
+      },
       "scope": {
         "type": "string",
         "required": false,
@@ -173,6 +178,11 @@
             "type": "string",
             "required": true,
             "description": "Builtin field type (String, Number, Boolean, Date, DateTime, Time; see fieldTypes) or a domain field type declared under defaults.fields, which expands to its resolved builtin plus list flag and rules."
+          },
+          "id": {
+            "type": "string",
+            "required": false,
+            "description": "A host's own stable identity for the property, so that it can tell a renamed property from a new one. DRef carries it and never reads it."
           },
           "required": {
             "type": "boolean",

@@ -22,8 +22,18 @@ import {
   updateProperty,
   updateScope,
   toDocument,
+  RULE_CATALOG,
+  SAMPLE_DOMAINS,
+  STARTER_FIELD_TYPES,
+  applySample,
+  applyFieldType,
+  describeParam,
+  exampleInstance,
+  resolveModels,
+  validateInstance,
 } from '@dref/validator';
 import type {
+  CoherenceHint,
   ComposerField,
   ComposerMapping,
   ComposerMappingField,
@@ -38,7 +48,7 @@ import { FIELD_TYPES, FORMAT_SUGGESTIONS, MODEL_AUTHORITIES, TRANSFORM_OPTIONS, 
 import type { RuleOption } from './catalog.js';
 import type { ComposerLabels } from './labels.js';
 import { fmt } from './labels.js';
-import type { ComposerIssue, IssueIndex } from './issues.js';
+import type { ComposerIssue, HintIndex, IssueIndex } from './issues.js';
 import { BufferedInput, Check, ConfirmButton, DragHandle, Field, Icon, NumberInput, ParamInput, Select, TabBar, Text, Tip, cx, displayValue, formatParam, modelIcon, useReorder } from './ui.js';
 import { movedIndex } from './ordering.js';
 
@@ -62,6 +72,12 @@ export interface PanelProps {
   select: (s: Selection) => void;
   mode: ComposerMode;
   ruleOptions?: RuleOptionsFn;
+  /** The domain panel shows the default formats unless this is false. */
+  showFormats?: boolean;
+  /** Where the models disagree or repeat each other; none when the host turned hints off. */
+  hints?: HintIndex;
+  /** A domain without models offers the sample domains unless this is false. */
+  showSamples?: boolean;
 }
 
 const SCOPE_RE = /^[a-z0-9_-]+$/;
@@ -110,15 +126,51 @@ export function resolveBase(
   return { base: current, list };
 }
 
+/**
+ * What a rule asks, as a sentence with its parameter in place (or "…" while it has none):
+ * the host's own words for it (`rule.<code>` in the labels) or regl's catalogue's.
+ */
+function ruleSentence(labels: ComposerLabels, type: string, param?: unknown): string | undefined {
+  const words = labels[`rule.${type}`] ?? (Object.prototype.hasOwnProperty.call(RULE_CATALOG, type) ? RULE_CATALOG[type].description : undefined);
+  return words?.replace(/\{value\}/g, describeParam(param));
+}
+
+/** What a type holds, in a sentence: a builtin, a field type with what it comes down to, a reference with the model it points to. */
+function typeSentence(draft: DomainDraft, labels: ComposerLabels, type: string): string | undefined {
+  switch (type) {
+    case 'String': return labels.typeString;
+    case 'Number': return labels.typeNumber;
+    case 'Integer': return labels.typeInteger;
+    case 'Boolean': return labels.typeBoolean;
+    case 'Date': return fmt(labels.typeDate, { format: draft.formats.date || 'YYYY-MM-DD' });
+    case 'DateTime': return fmt(labels.typeDateTime, { format: draft.formats.dateTime || 'YYYY-MM-DDTHH:mm:ssZ' });
+    case 'Time': return fmt(labels.typeTime, { format: draft.formats.time || 'HH:mm:ss' });
+    default: break;
+  }
+  if (type.startsWith(MODEL_REFERENCE_PREFIX)) return fmt(labels.typeReference, { name: type.slice(MODEL_REFERENCE_PREFIX.length) });
+  const def = draft.fields[type];
+  if (!def) return undefined;
+  const { base, list } = resolveBase(def.type, draft.fields);
+  const rules = (def.rules ?? []).map((r) => r.type);
+  return fmt(labels.typeFieldType, { base: `${base}${list || def.list ? ' list' : ''}`, rules: rules.length ? rules.join(', ') : labels.noRules.toLowerCase() });
+}
+
+/** Who the authority is, in a sentence; nothing for none or one DRef does not know. */
+function authoritySentence(labels: ComposerLabels, authority?: string): string | undefined {
+  return authority === 'client' ? labels.authorityClient : authority === 'internal' ? labels.authorityInternal
+    : authority === 'external' ? labels.authorityExternal : undefined;
+}
+
 function typeOptions(draft: DomainDraft, labels: ComposerLabels, exclude?: string) {
   const custom = Object.keys(draft.fields).filter((n) => n !== exclude);
   const modelRefs = draft.models
     .map((m) => m.name)
     .filter((n): n is string => !!n && n !== exclude);
+  const said = (value: string) => typeSentence(draft, labels, value);
   return [
-    ...FIELD_TYPES.map((t) => ({ value: t, label: t, group: custom.length || modelRefs.length ? 'Builtin' : undefined })),
-    ...custom.map((t) => ({ value: t, label: t, group: labels.fieldTypes })),
-    ...modelRefs.map((n) => ({ value: `${MODEL_REFERENCE_PREFIX}${n}`, label: `${MODEL_REFERENCE_PREFIX}${n}`, group: labels.modelReferences })),
+    ...FIELD_TYPES.map((t) => ({ value: t, label: t, group: custom.length || modelRefs.length ? 'Builtin' : undefined, title: said(t) })),
+    ...custom.map((t) => ({ value: t, label: t, group: labels.fieldTypes, title: said(t) })),
+    ...modelRefs.map((n) => ({ value: `${MODEL_REFERENCE_PREFIX}${n}`, label: `${MODEL_REFERENCE_PREFIX}${n}`, group: labels.modelReferences, title: said(`${MODEL_REFERENCE_PREFIX}${n}`) })),
   ];
 }
 
@@ -142,6 +194,37 @@ export function IssueList({ issues, labels, onNavigate }: { issues: ComposerIssu
             <span>{i.message}</span>
           )}
           <code>{i.rule}</code>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Coherence hints: what a reader of the whole domain would notice. `onOpen` leads to the
+ * property a hint is about; `onApply` follows it, where one definition would settle it.
+ */
+function HintList({ hints, labels: L, where, onOpen, onApply }: {
+  hints: CoherenceHint[]; labels: ComposerLabels; where?: boolean;
+  onOpen?: (hint: CoherenceHint) => void; onApply?: (hint: CoherenceHint) => void;
+}) {
+  if (hints.length === 0) return null;
+  return (
+    <div className="dc-coherence" role="note" aria-label={L.hints}>
+      {hints.map((hint, k) => (
+        <div className="dc-coherence-hint" key={k}>
+          <span className="dc-coherence-mark" aria-hidden="true">≈</span>
+          {where && <code>{`${hint.model}.${hint.property}`}</code>}
+          {onOpen ? (
+            <button type="button" className="dc-link" style={{ fontWeight: 400, color: 'inherit' }} onClick={() => onOpen(hint)}>{hint.message}</button>
+          ) : (
+            <span>{hint.message}</span>
+          )}
+          {onApply && hint.fieldType && (
+            <button type="button" className="dc-btn dc-btn-sm" onClick={() => onApply(hint)}>
+              {fmt(hint.fieldType.definition ? L.makeFieldType : L.useType, { name: hint.fieldType.name })}
+            </button>
+          )}
         </div>
       ))}
     </div>
@@ -179,10 +262,11 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
   );
 }
 
-function ruleChip(c: ComposerRule, key: number) {
+function ruleChip(c: ComposerRule, key: number, labels: ComposerLabels) {
   const p = c.param === undefined ? '' : typeof c.param === 'object' ? formatParam(Array.isArray(c.param) ? 'string-list' : 'range', c.param) : String(c.param);
+  const said = [ruleSentence(labels, c.type, c.param), c.severity === 'warn' ? 'warn only' : undefined].filter(Boolean).join(' · ');
   return (
-    <span key={key} className={cx('dc-chip', c.severity === 'warn' && 'dc-chip-warn')} title={c.severity === 'warn' ? 'warn only' : undefined}>
+    <span key={key} className={cx('dc-chip', c.severity === 'warn' && 'dc-chip-warn')} title={said || undefined}>
       {c.type}
       {p !== '' && <b>{p}</b>}
     </span>
@@ -190,14 +274,18 @@ function ruleChip(c: ComposerRule, key: number) {
 }
 
 /** Plain-text rule summary for row tooltips (same formatting as the chips). */
-function ruleTitle(rules: ComposerRule[]): string | undefined {
+/**
+ * What a property's rules ask, for the row's tooltip: each rule's sentence with its value in
+ * place; a rule the catalogue does not have reads as its code and value.
+ */
+function ruleTitle(rules: ComposerRule[], labels: ComposerLabels): string | undefined {
   if (rules.length === 0) return undefined;
   return rules
     .map((c) => {
       const p = c.param === undefined ? '' : typeof c.param === 'object' ? ` ${formatParam(Array.isArray(c.param) ? 'string-list' : 'range', c.param)}` : ` ${String(c.param)}`;
-      return `${c.type}${p}${c.severity === 'warn' ? ' (warn only)' : ''}`;
+      return `${ruleSentence(labels, c.type, c.param) ?? `${c.type}${p}`}${c.severity === 'warn' ? ' (warn only)' : ''}`;
     })
-    .join(', ');
+    .join(' ');
 }
 
 // ---------------------------------------------------------------------------
@@ -220,7 +308,7 @@ export function RulesEditor({
   labels: ComposerLabels;
 }) {
   if (!editable) {
-    return rules.length ? <div className="dc-chips">{rules.map(ruleChip)}</div> : <span className="dc-muted dc-small">{labels.noRules}</span>;
+    return rules.length ? <div className="dc-chips">{rules.map((c, k) => ruleChip(c, k, labels))}</div> : <span className="dc-muted dc-small">{labels.noRules}</span>;
   }
   const used = new Set(rules.map((c) => c.type));
   const available = options.filter((o) => !used.has(o.type));
@@ -237,7 +325,9 @@ export function RulesEditor({
         const opt = options.find((o) => o.type === c.type);
         return (
           <div className="dc-rule" key={i}>
-            <span className="dc-rule-type">{c.type}</span>
+            <Tip label={ruleSentence(labels, c.type, c.param) ?? c.type}>
+              <span className="dc-rule-type">{c.type}</span>
+            </Tip>
             {opt?.param ? (
               <ParamInput
                 kind={opt.param}
@@ -261,7 +351,7 @@ export function RulesEditor({
       <div>
         <select
           className="dc-select dc-select-sm dc-mono"
-          style={{ width: 'auto', minWidth: 160 }}
+          style={{ width: 160 }}
           value=""
           aria-label={labels.addRule}
           onChange={(e) => {
@@ -271,12 +361,15 @@ export function RulesEditor({
           }}
         >
           <option value="">{labels.addRule}</option>
-          {available.map((o) => (
-            <option key={o.type} value={o.type}>
-              {o.type}
-              {o.param ? ' …' : ''}
-            </option>
-          ))}
+          {/* Each choice says what it asks: the list reads as the rules' own glossary */}
+          {available.map((o) => {
+            const said = ruleSentence(labels, o.type);
+            return (
+              <option key={o.type} value={o.type} title={said}>
+                {said ? `${o.type} — ${said}` : `${o.type}${o.param ? ' …' : ''}`}
+              </option>
+            );
+          })}
         </select>
       </div>
     </div>
@@ -287,7 +380,7 @@ export function RulesEditor({
 // Domain panel (name, version, description, formats, field types)
 // ---------------------------------------------------------------------------
 
-export function DomainPanel({ draft, apply, editable, labels: L, issues, select, ruleOptions }: PanelProps) {
+export function DomainPanel({ draft, apply, editable, labels: L, issues, select, ruleOptions, showFormats = true, hints, showSamples = true, mode }: PanelProps) {
   const fieldNames = Object.keys(draft.fields);
   const renameFieldType = (from: string, to: string) => {
     const next: Record<string, DrefFieldType> = {};
@@ -295,6 +388,7 @@ export function DomainPanel({ draft, apply, editable, labels: L, issues, select,
     const models = draft.models.map((m) => ({ ...m, properties: m.properties.map((p) => (p.type === from ? { ...p, type: to } : p)) }));
     apply({ ...draft, fields: next, models });
   };
+  const starters = STARTER_FIELD_TYPES.filter((s) => !(s.name in draft.fields));
   const addType = () => {
     let n = 1;
     while (draft.fields[`fieldType${n}`]) n++;
@@ -309,6 +403,29 @@ export function DomainPanel({ draft, apply, editable, labels: L, issues, select,
         </div>
       </div>
       <IssueList issues={issues.domain} labels={L} onNavigate={() => select({ kind: 'domain' })} />
+      {/* A domain without a model: a whole one to start from, kept under the domain's own name */}
+      {editable && showSamples && mode === 'full' && draft.models.length === 0 && (
+        <section className="dc-section dc-samples">
+          <SectionHead title={L.samples} hint={L.samplesHint} />
+          <div className="dc-sample-list">
+            {SAMPLE_DOMAINS.map((sample) => (
+              <button
+                key={sample.id}
+                type="button"
+                className="dc-sample"
+                onClick={() => {
+                  apply(applySample(draft, sample));
+                  select({ kind: 'model', index: 0 });
+                }}
+              >
+                <strong>{sample.name}</strong>
+                <span>{L[`sample.${sample.id}`] ?? sample.description}</span>
+                <span className="dc-sample-models">{sample.document.models?.map((m) => m.name).join(' · ')}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       <div className="dc-grid">
         <Field label={L.domainName} error={!draft.name.trim() && editable ? L.domainName + ' *' : undefined}>
           <Text editable={editable} value={draft.name} placeholder="e.g. Billing" onChange={(v) => apply({ ...draft, name: v })} invalid={!draft.name.trim()} />
@@ -321,7 +438,22 @@ export function DomainPanel({ draft, apply, editable, labels: L, issues, select,
         </Field>
       </div>
 
-      <section className="dc-section">
+      {editable && hints && hints.all.length > 0 && (
+        <section className="dc-section">
+          <SectionHead title={L.hints} hint={L.hintsHint} />
+          <HintList
+            hints={hints.all}
+            labels={L}
+            where
+            onOpen={(hint) => {
+              const at = draft.models.findIndex((m) => m.name === hint.model);
+              if (at >= 0) select({ kind: 'model', index: at });
+            }}
+          />
+        </section>
+      )}
+
+      {showFormats && <section className="dc-section">
         <SectionHead title={L.formats} hint={L.formatsHint} />
         <div className="dc-grid">
           {(['date', 'time', 'dateTime'] as const).map((k) => (
@@ -342,10 +474,37 @@ export function DomainPanel({ draft, apply, editable, labels: L, issues, select,
             </Field>
           ))}
         </div>
-      </section>
+      </section>}
 
       <section className="dc-section">
-        <SectionHead title={L.fieldTypes} hint={L.fieldTypesHint} action={editable && <AddButton label={L.addFieldType} onClick={addType} />} />
+        <SectionHead
+          title={L.fieldTypes}
+          hint={L.fieldTypesHint}
+          action={editable && (
+            <div className="dc-actions">
+              {/* The values most domains define again, each added as it is and changed freely afterwards */}
+              {starters.length > 0 && (
+                <select
+                  className="dc-select dc-select-sm"
+                  style={{ width: 190 }}
+                  value=""
+                  aria-label={L.addStarter}
+                  onChange={(e) => {
+                    const starter = STARTER_FIELD_TYPES.find((s) => s.name === e.target.value);
+                    if (starter) apply(setFieldType(draft, starter.name, structuredCloneSafe(starter.definition)));
+                  }}
+                >
+                  <option value="">{L.addStarter}</option>
+                  {starters.map((s) => {
+                    const said = L[`starter.${s.name}`] ?? s.description;
+                    return <option key={s.name} value={s.name} title={said}>{`${s.name} — ${said}`}</option>;
+                  })}
+                </select>
+              )}
+              <AddButton label={L.addFieldType} onClick={addType} />
+            </div>
+          )}
+        />
         {fieldNames.length === 0 && <div className="dc-empty">{L.none}</div>}
         {fieldNames.map((name) => {
           const def = draft.fields[name];
@@ -498,9 +657,9 @@ export function newModel(draft: DomainDraft, scope?: string): Partial<ComposerMo
 }
 
 export function ModelPanel(props: PanelProps & { index: number; issueTarget?: ComposerIssue }) {
-  const { draft, apply, editable, labels: L, issues, select, index, mode } = props;
+  const { draft, apply, editable, labels: L, issues, select, index, mode, hints } = props;
   const model = draft.models[index];
-  const [view, setView] = useState<'fields' | 'mappings' | 'settings'>('fields');
+  const [view, setView] = useState<'fields' | 'mappings' | 'try' | 'settings'>('fields');
   const [open, setOpen] = useState<number | null>(null);
   const [focusRow, setFocusRow] = useState<number | null>(null);
   const tabsId = useId();
@@ -604,11 +763,11 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
       <Field label={L.scope}>
         <Select editable={editable} mono value={model.scope ?? ''} options={scopeOptions} onChange={(v) => apply(updateModel(draft, index, { scope: v || undefined }))} />
       </Field>
-      <Field label={L.authority} hint={editable ? L.authorityHint : undefined}>
+      <Field label={L.authority} hint={editable ? authoritySentence(L, model.authority) ?? L.authorityHint : undefined}>
         <Select
           editable={editable}
           value={model.authority ?? ''}
-          options={[{ value: '', label: '' }, ...MODEL_AUTHORITIES]}
+          options={[{ value: '', label: '' }, ...MODEL_AUTHORITIES.map((a) => ({ value: a, label: a, title: authoritySentence(L, a) }))]}
           onChange={(v) => apply(updateModel(draft, index, { authority: (v || undefined) as ModelAuthority | undefined }))}
         />
       </Field>
@@ -649,6 +808,7 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
         {settings}
         <PropertiesTable {...props} model={model} open={open} setOpen={setOpen} focusRow={focusRow} setFocusRow={setFocusRow} propIssues={propIssues} />
         <MappingsSection {...props} model={model} />
+        <TrySection draft={draft} model={model} labels={L} />
       </>
     );
   }
@@ -657,9 +817,20 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
     <>
       {head}
       <IssueList issues={modelLevelIssues} labels={L} onNavigate={navigate} />
+      <HintList
+        hints={hints?.byModel.get(index) ?? []}
+        labels={L}
+        onOpen={(hint) => {
+          setView('fields');
+          const at = model.properties.findIndex((p) => p.name === hint.property);
+          if (at >= 0) setOpen(at);
+        }}
+        onApply={(hint) => { if (hint.fieldType) apply(applyFieldType(draft, hint.fieldType)); }}
+      />
       <TabBar id={tabsId} value={view} onChange={setView} label={model.name || L.model} items={[
         { value: 'fields', label: L.fieldsTab, count: model.properties.length },
         { value: 'mappings', label: L.mappingsTab, count: model.mapsFrom.length },
+        { value: 'try', label: L.tryTab },
         { value: 'settings', label: L.settings },
       ]} />
       <div className="dc-subview" role="tabpanel" id={`${tabsId}-fields`} aria-labelledby={`${tabsId}-fields-tab`} hidden={view !== 'fields'}>
@@ -668,11 +839,117 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
       <div className="dc-subview" role="tabpanel" id={`${tabsId}-mappings`} aria-labelledby={`${tabsId}-mappings-tab`} hidden={view !== 'mappings'}>
         <MappingsSection {...props} model={model} />
       </div>
+      <div className="dc-subview" role="tabpanel" id={`${tabsId}-try`} aria-labelledby={`${tabsId}-try-tab`} hidden={view !== 'try'}>
+        {view === 'try' && <TrySection draft={draft} model={model} labels={L} />}
+      </div>
       <div className="dc-subview dc-section" role="tabpanel" id={`${tabsId}-settings`} aria-labelledby={`${tabsId}-settings-tab`} hidden={view !== 'settings'}>
         <SectionHead title={L.settings} hint={L.modelSettingsHint} />
         {settings}
       </div>
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Try a record
+// ---------------------------------------------------------------------------
+
+type TryIssue = { severity: 'error' | 'warning'; field?: string; message: string };
+
+/**
+ * A record of the model to try: an example that follows its types and rules, which the
+ * reader changes to see what the model refuses. Nothing here changes the domain. The
+ * example follows the model as it is edited, until the reader types in it.
+ */
+function TrySection({ draft, model, labels: L }: { draft: DomainDraft; model: ComposerModel; labels: ComposerLabels }) {
+  const made = useMemo(() => {
+    try {
+      const doc = toDocument(draft);
+      const resolved = resolveModels(doc).find((m) => m.name === model.name);
+      if (!resolved) return { error: fmt(L.tryUnavailable, { message: model.name }) };
+      return { resolved, formats: doc.defaults?.formats, example: JSON.stringify(exampleInstance(doc, model.name), null, 2) };
+    } catch (e) {
+      return { error: fmt(L.tryUnavailable, { message: e instanceof Error ? e.message : String(e) }) };
+    }
+  }, [draft, model.name, L]);
+
+  const [text, setText] = useState(made.example ?? '');
+  const [touched, setTouched] = useState(false);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!touched && made.example !== undefined) setText(made.example);
+  }, [made.example, touched]);
+
+  const issues = useMemo((): TryIssue[] => {
+    if (made.error || !made.resolved) return [];
+    let record: unknown;
+    try {
+      record = JSON.parse(text);
+    } catch (e) {
+      return [{ severity: 'error', message: fmt(L.tryNotJson, { message: e instanceof Error ? e.message : String(e) }) }];
+    }
+    if (record === null || typeof record !== 'object' || Array.isArray(record)) return [{ severity: 'error', message: L.tryNotRecord }];
+    const result = validateInstance(record as Record<string, unknown>, made.resolved, undefined, made.formats);
+    const known = new Set((made.resolved.properties ?? []).map((p) => p.name));
+    return [
+      ...result.errors.map((e): TryIssue => ({ severity: 'error', field: e.field, message: e.message })),
+      ...result.warnings.map((e): TryIssue => ({ severity: 'warning', field: e.field, message: e.message })),
+      // A name the model does not have checks nothing: usually a slip of the keyboard
+      ...Object.keys(record).filter((k) => !known.has(k)).map((k): TryIssue => ({ severity: 'warning', field: k, message: fmt(L.tryUnknown, { name: k }) })),
+    ];
+  }, [text, made, L]);
+
+  const copy = () => {
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  };
+  const errors = issues.filter((i) => i.severity === 'error').length;
+
+  return (
+    <section className="dc-section dc-try">
+      <SectionHead
+        title={L.tryTitle}
+        hint={L.tryHint}
+        action={made.error ? undefined : (
+          <div className="dc-actions">
+            {touched && (
+              <button type="button" className="dc-btn dc-btn-sm" onClick={() => { setTouched(false); setText(made.example ?? ''); }}>{L.tryExample}</button>
+            )}
+            <button type="button" className="dc-btn dc-btn-sm" onClick={copy}><Icon.copy /> {copied ? L.copied : L.copy}</button>
+          </div>
+        )}
+      />
+      {made.error ? (
+        <div className="dc-issues" role="alert"><div className="dc-issue"><span className="dc-issue-sev-error">✕</span><span>{made.error}</span></div></div>
+      ) : (
+        <>
+          <textarea
+            className="dc-json-editor dc-try-editor"
+            value={text}
+            spellCheck={false}
+            rows={Math.min(24, Math.max(6, text.split('\n').length + 1))}
+            aria-label={fmt(L.tryRecord, { name: model.name })}
+            aria-invalid={errors > 0 || undefined}
+            onChange={(e) => { setText(e.target.value); setTouched(true); }}
+          />
+          {issues.length === 0 ? (
+            <div className="dc-try-ok" role="status"><span aria-hidden="true">✓</span> {L.tryValid}</div>
+          ) : (
+            <div className={cx('dc-issues', errors === 0 && 'dc-issues-warn')} role="status">
+              {issues.map((i, k) => (
+                <div className="dc-issue" key={k}>
+                  <span className={`dc-issue-sev-${i.severity}`}>{i.severity === 'error' ? '✕' : '!'}</span>
+                  {i.field && <code>{i.field}</code>}
+                  <span>{i.message}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -762,7 +1039,7 @@ function PropertiesTable({
                 const { base, list } = resolveBase(p.type, draft.fields, draft.models);
                 const opts = ruleOptions?.(base, p.list || list) ?? optionsFor(base, p.list || list);
                 const siblings = props.filter((_, k) => k !== i).map((s) => s.name).filter(Boolean);
-                const rTitle = ruleTitle(p.rules);
+                const rTitle = ruleTitle(p.rules, L);
                 const overrides = !!p.authority && p.authority !== (model.authority ?? 'internal');
                 return (
                   <Fragment key={i}>
@@ -837,12 +1114,12 @@ function PropertiesTable({
                               <Field label={L.description}>
                                 <Text editable={editable} value={p.description} onChange={(v) => set(i, { description: v || undefined })} />
                               </Field>
-                              <Field label={L.authority}>
+                              <Field label={L.authority} hint={authoritySentence(L, p.authority) ?? L.authorityProperty}>
                                 <Select
                                   editable={editable}
                                   small
                                   value={p.authority ?? ''}
-                                  options={[{ value: '', label: '' }, ...MODEL_AUTHORITIES]}
+                                  options={[{ value: '', label: '' }, ...MODEL_AUTHORITIES.map((a) => ({ value: a, label: a, title: authoritySentence(L, a) }))]}
                                   onChange={(v) => set(i, { authority: (v || undefined) as ModelAuthority | undefined })}
                                 />
                               </Field>

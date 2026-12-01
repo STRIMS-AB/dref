@@ -64,6 +64,7 @@ it is a lightweight membership marker, not an ownership container. A model is ad
 | **`authority`** | `enum` | `client`, `internal`, `external` | Originating source of truth / authority for instance creation (defaults to `internal` when omitted). |
 | **`ttl`** | `string` | `<integer><unit>` — `s`, `m`, `h`, `d`, `M`, `y` | Retention duration expression. An omitted `ttl` is lifecycle-manager-determined (persistent by default) and is not modelled in DRef. |
 | **`count`** | `range` | `{ min?, max? }` | Inclusive instance-count range. Either bound optional; absent means unbounded instance count. `min` defaults to `0` when omitted. |
+| **`description`** | `string` | Free text | Optional: what the model is, for the people who read the domain. |
 | **`scope`** | `string` | Lowercase kebab-case `^[a-z0-9_-]+$` | Optional reference to a Scope declared in the document's `scopes` array. Referencing an undeclared scope is invalid. |
 | **`mapsFrom`** | `array` | Mapping Definition[] | Incoming mapping definitions describing how foreign payloads are imported onto this model (see §6). |
 | **`properties`** | `array` | Property[] | The model's properties with their types and rules. |
@@ -308,6 +309,7 @@ Model validation (`validateModel`) rejects malformed references:
 
 In addition to generic Regl validation rules, DRef defines domain-level attributes that govern lifecycle, mutability, and formats:
 - **`key: true`**: Identifies one or more properties forming the primary identity of an entity.
+- **`id`**: An optional string a host gives a property as its own stable identity, so that it can tell a renamed property from a new one. DRef carries it through and never reads it; two properties of one model do not share one.
 - **`immutable: true`**: Forbids modification of this property after initial creation (write-guard).
 - **`authority`**: Specifies whether the property/model originates from `client`, `internal`, or `external` sources.
 - **Domain Formats (`defaults.formats`)**: Binds domain-wide temporal rules (`Date`, `DateTime`, `Time`). When configured as `epoch` or `epochMillis`, temporal values are validated as whole-number timestamps since the Unix epoch rather than standard ISO strings.

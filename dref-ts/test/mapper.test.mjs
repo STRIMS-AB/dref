@@ -249,3 +249,28 @@ test('validateMappingDefinition: rejects missing from / duplicate fields', () =>
   assert.equal(noName.isValid, false);
   assert.ok(noName.errors.some(e => e.field === 'name'));
 });
+test('formatDate: reads a fraction of a second on the ISO form', () => {
+  const fromIso = { type: 'formatDate', param: '' };
+  assert.equal(applyTransform('2026-11-30T09:15:00.250Z', fromIso), '2026-11-30T09:15:00Z');
+  assert.equal(applyTransform('2026-11-30T09:15:00.123456789Z', fromIso), '2026-11-30T09:15:00Z');
+  assert.equal(applyTransform('2026-11-30T09:15:00Z', fromIso), '2026-11-30T09:15:00Z');
+  // What is not in the form is left as it came
+  assert.equal(applyTransform('2026-11-30T09:15:00.Z', fromIso), '2026-11-30T09:15:00.Z');
+  assert.equal(applyTransform('2026-11-30T09:15:00.250+01:00', fromIso), '2026-11-30T09:15:00.250+01:00');
+
+  // Into the target's own formats: a date, and a date-time written another way
+  const mapping = {
+    name: 'Reading',
+    fields: [
+      { from: 'at', to: 'day', transform: [fromIso] },
+      { from: 'at', to: 'seenAt', transform: [fromIso] },
+    ],
+  };
+  const targetModel = { name: 'Row', properties: [{ name: 'day', type: 'Date' }, { name: 'seenAt', type: 'DateTime' }] };
+  const row = mapInstance({ at: '2026-11-30T09:15:00.250Z' }, mapping, {
+    targetModel,
+    formats: { date: 'YYYY-MM-DD', dateTime: 'DD/MM/YYYY HH:mm:ss' },
+  }).instance;
+  assert.equal(row.day, '2026-11-30');
+  assert.equal(row.seenAt, '30/11/2026 09:15:00');
+});

@@ -276,12 +276,12 @@ test('validateModel: rule parameter shapes are validated eagerly', () => {
         type: 'String',
         rules: [
           { type: 'minLength', param: 3 },
-          { type: 'range', param: { max: 10 } },
           { type: 'email' },
           { type: 'text' },
           { type: 'text', param: 'en' }
         ]
-      }
+      },
+      { name: 'tags', type: 'String', list: true, rules: [{ type: 'range', param: { max: 10 } }] }
     ]
   });
   assert.equal(ok.isValid, true, JSON.stringify(ok.errors));
@@ -972,3 +972,180 @@ test('composer and validator: models with rules: property validate correctly', (
   const invalid = validateInstance({ email: 'not-an-email' }, model);
   assert.equal(invalid.isValid, false);
   assert.equal(invalid.errors[0].rule, 'email');});
+
+
+test('resolveModels: a model reference follows the rules of the referenced key', () => {
+  const domain = {
+    name: 'Payments',
+    defaults: {
+      fields: {
+        token: { type: 'String', rules: [{ type: 'maxLength', param: 28 }] },
+        customerId: { type: 'token', rules: [{ type: 'pattern', param: '^cus_[a-z0-9]{4,24}$' }] }
+      }
+    },
+    models: [
+      {
+        name: 'AmlScreening',
+        properties: [
+          { name: 'id', type: 'String', key: true },
+          { name: 'customerId', type: '#Customer', required: true, rules: [{ type: 'endsWith', param: 'eu' }] }
+        ]
+      },
+      { name: 'Customer', properties: [{ name: 'id', type: 'customerId', key: true, rules: [{ type: 'startsWith', param: 'cus_' }] }] }
+    ]
+  };
+  assert.equal(validateDomain(domain).isValid, true, JSON.stringify(validateDomain(domain).errors));
+
+  const [aml] = resolveModels(domain);
+  const customerId = aml.properties[1];
+  assert.equal(customerId.type, 'String');
+  assert.deepEqual(customerId.rules.map(r => r.type), ['maxLength', 'pattern', 'startsWith', 'endsWith'],
+    "the field type's base first, then the field type, the key's own, the reference's own");
+  assert.equal(validateInstance({ id: 'a1', customerId: 'cus_4471eu' }, aml).isValid, true);
+  assert.deepEqual([...new Set(validateInstance({ id: 'a1', customerId: '4471eu' }, aml).errors.map(e => e.field))], ['customerId']);
+  assert.deepEqual(validateInstance({ id: 'a1', customerId: 'cus_4471' }, aml).errors.map(e => e.rule), ['endsWith'],
+    'its own rules still apply');
+});
+
+test('resolveModels: a reference to a reference follows the end key and leaves its markers behind', () => {
+  const domain = {
+    name: 'Shops',
+    models: [
+      {
+        name: 'Merchant',
+        properties: [
+          { name: 'opened', type: 'String' },
+          {
+            name: 'id', type: 'String', key: true,
+            rules: [{ type: 'startsWith', param: 'mrc_' }, { type: 'immutable' }, { type: 'contains', param: '$opened' }]
+          }
+        ]
+      },
+      { name: 'Store', properties: [{ name: 'merchant', type: '#Merchant', key: true }] },
+      { name: 'Visit', properties: [{ name: 'id', type: 'String', key: true }, { name: 'store', type: '#Store', required: true }] }
+    ]
+  };
+  assert.equal(validateDomain(domain).isValid, true, JSON.stringify(validateDomain(domain).errors));
+  const visit = resolveModels(domain)[2];
+  assert.deepEqual(visit.properties[1].rules.map(r => r.type), ['startsWith'], 'immutable and a rule naming a sibling stay with the key');
+  assert.equal(validateInstance({ id: 'v1', store: 'berlin_kiosk' }, visit).isValid, false);
+  assert.equal(validateInstance({ id: 'v1', store: 'mrc_berlin_kiosk' }, visit).isValid, true);
+});
+
+test('resolveModels: a reference cycle is a String with no rules', () => {
+  const [left, right] = resolveModels({
+    name: 'Loop',
+    models: [
+      { name: 'Left', properties: [{ name: 'right', type: '#Right', key: true, rules: [{ type: 'minLength', param: 2 }] }] },
+      { name: 'Right', properties: [{ name: 'left', type: '#Left', key: true }] }
+    ]
+  });
+  assert.equal(left.properties[0].type, 'String');
+  assert.deepEqual(left.properties[0].rules.map(r => r.type), ['minLength'], 'the cycle adds nothing; the property keeps its own');
+  assert.equal(right.properties[0].rules, undefined);
+});
+
+const customer = (...rules) => ({ name: 'Customer', properties: [{ name: 'id', type: 'String', key: true, rules }] });
+const report = (result) => result.errors.map(e => `${e.field} ${e.rule}: ${e.message}`);
+
+test('validateModel: a rule that cannot run is reported', () => {
+  assert.deepEqual(report(validateModel(customer({ type: 'patern', param: 'x' }))),
+    ["id unknownRule: Unknown rule 'patern': regl's catalog has no such rule."]);
+  assert.deepEqual(report(validateModel(customer({ type: 'positive' }))),
+    ["id ruleType: Field declares type STRING but rule 'positive' targets NUMBER."]);
+  const broken = validateModel(customer({ type: 'pattern', param: '([[a-z]' }));
+  assert.deepEqual(broken.errors.map(e => `${e.field} ${e.rule}`), ['id rulePattern']);
+  assert.match(broken.errors[0].message, /Invalid regular expression/);
+  assert.deepEqual(report(validateModel(customer({ type: 'pattern', param: 'a'.repeat(1001) }))),
+    ['id rulePattern: Regex pattern is longer than 1000 characters.']);
+  assert.equal(validateModel(customer(
+    { type: 'pattern', param: '^cus_[a-z0-9]{4,24}$' }, { type: 'maxLength', param: 28 }, { type: 'enum', param: ['cus_1'] }, { type: 'immutable' }
+  )).isValid, true);
+  assert.equal(validateModel({
+    name: 'Code',
+    properties: [{ name: 'id', type: 'String', key: true, rules: [{ type: 'pattern', param: '$shape' }] }, { name: 'shape', type: 'String' }]
+  }).isValid, true, 'a pattern naming a sibling is not a regular expression');
+});
+
+test('validateDomain: a rule that cannot run is reported on every property that carries it', () => {
+  const domain = {
+    name: 'Shop',
+    defaults: { fields: { customerId: { type: 'String', rules: [{ type: 'positive' }] } } },
+    models: [
+      { name: 'Customer', properties: [{ name: 'id', type: 'customerId', key: true }] },
+      {
+        name: 'Order',
+        properties: [
+          { name: 'id', type: 'Integer', key: true, rules: [{ type: 'trimmed' }] },
+          { name: 'customer', type: '#Customer', rules: [{ type: 'isTrue' }] }
+        ]
+      }
+    ]
+  };
+  assert.deepEqual(report(validateDomain(domain)), [
+    "Customer.id ruleType: Field declares type STRING but rule 'positive' targets NUMBER.",
+    "id ruleType: Field declares type INTEGER but rule 'trimmed' targets STRING.",
+    "Order.customer ruleType: Field declares type STRING but rule 'positive' targets NUMBER.",
+    "Order.customer ruleType: Field declares type STRING but rule 'isTrue' targets BOOLEAN."
+  ], "the field type's rule on its property, the key's on its reference, a reference's own on the key's type");
+});
+
+test('validateDomain: a list takes its own rules, its elements the others', () => {
+  const domain = {
+    name: 'Shop',
+    models: [{
+      name: 'Customer',
+      properties: [
+        { name: 'id', type: 'String', key: true, rules: [{ type: 'unique' }] },
+        { name: 'tags', type: 'String', list: true, rules: [{ type: 'range', param: { min: 1 } }, { type: 'unique' }, { type: 'trimmed' }] }
+      ]
+    }]
+  };
+  assert.deepEqual(report(validateDomain(domain)), ["id ruleType: Field declares type STRING but rule 'unique' targets LIST."]);
+});
+
+test('validateDomain: an epoch format takes the rules of an instant', () => {
+  const event = {
+    name: 'Event',
+    properties: [
+      { name: 'id', type: 'String', key: true },
+      { name: 'at', type: 'DateTime', rules: [{ type: 'after', param: '2026-01-01T00:00:00Z' }] },
+      { name: 'seen', type: 'DateTime', rules: [{ type: 'epoch' }] }
+    ]
+  };
+  assert.deepEqual(report(validateDomain({ name: 'Events', models: [event] })),
+    ["seen ruleType: Field declares type STRING but rule 'epoch' targets DATETIME."], 'a DateTime is a text unless its format is epoch');
+  assert.deepEqual(report(validateDomain({ name: 'Events', defaults: { formats: { dateTime: 'epoch' } }, models: [event] })),
+    ["at ruleType: Field declares type DATETIME but rule 'after' targets STRING."], "the domain's formats apply");
+});
+
+test('dateFormat: the ISO form of a DateTime may carry a fraction of a second', () => {
+  const at = { name: 'at', type: 'DateTime', rules: [{ type: 'dateFormat', param: 'YYYY-MM-DDTHH:mm:ssZ' }] };
+  for (const value of ['2026-11-30T09:15:00Z', '2026-11-30T09:15:00.000Z', '2026-11-30T09:15:00.2Z',
+    '2026-11-30T09:15:00.123456Z', '2026-11-30T09:15:00.123456789Z']) {
+    assert.deepEqual(report(validateProperty(value, at)), [], value);
+  }
+  for (const other of ['2026-11-30T09:15:00.Z', '2026-11-30T09:15:00.1234567890Z', '2026-11-30T09:15:00.250+01:00',
+    '2026-11-30T09:15:00.250', '2026-11-30T09:15.250Z', '2026-13-40T09:15:00.250Z', '2026-13-40T09:15:00Z',
+    '2026-11-30T25:15:00.250Z', '2026-11-30T24:00:00.5Z', '2026-11-30 09:15:00.250Z']) {
+    assert.deepEqual(report(validateProperty(other, at)),
+      ['at dateFormat: Value does not match required date format: YYYY-MM-DDTHH:mm:ssZ'], other);
+  }
+
+  // A time and a date take no fraction, nor does another format of a DateTime
+  const opens = { name: 'opens', type: 'Time', rules: [{ type: 'dateFormat', param: 'HH:mm:ss' }] };
+  assert.equal(validateProperty('09:15:00', opens).isValid, true);
+  assert.deepEqual(report(validateProperty('09:15:00.250', opens)),
+    ['opens dateFormat: Value does not match required date format: HH:mm:ss']);
+  const day = { name: 'day', type: 'Date', rules: [{ type: 'dateFormat', param: 'YYYY-MM-DD' }] };
+  assert.equal(validateProperty('2026-11-30', day).isValid, true);
+  assert.equal(validateProperty('2026-11-30T09:15:00.250Z', day).isValid, false);
+  const spaced = { name: 'at', type: 'DateTime', rules: [{ type: 'dateFormat', param: 'YYYY-MM-DD HH:mm:ss' }] };
+  assert.equal(validateProperty('2026-11-30 09:15:00', spaced).isValid, true);
+  assert.equal(validateProperty('2026-11-30 09:15:00.250', spaced).isValid, false);
+
+  // In an instance, and on each element of a list
+  const entry = { name: 'Entry', properties: [{ ...at, required: true }, { ...at, name: 'seen', list: true }] };
+  assert.equal(validateInstance({ at: '2026-11-30T09:15:00.250Z', seen: ['2026-11-30T09:15:00Z', '2026-11-30T09:16:00.500Z'] }, entry).isValid, true);
+  assert.equal(validateInstance({ at: '2026-11-30T09:15:00.250Z', seen: ['2026-11-30T09:15:00Z', '2026-11-30T09:16:00.Z'] }, entry).isValid, false);
+});

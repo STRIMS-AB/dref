@@ -28,6 +28,8 @@ import { validateDomain } from './validator.js';
 export interface ComposerRule extends DrefRule {}
 
 export interface ComposerField {
+  /** The host's identity of the property, carried as it came (see {@link DrefProperty.id}). */
+  id?: string;
   name: string;
   type: string;
   required: boolean;
@@ -147,6 +149,7 @@ function propertyFromDocument(p: DrefProperty): ComposerField {
     description: c.description
   }));
   return {
+    ...(p.id ? { id: p.id } : {}),
     name: p.name ?? '',
     type: p.type ?? 'String',
     required: p.required ?? false,
@@ -207,6 +210,7 @@ export function toDocument(
   if (draft.models.length > 0) {
     output.models = draft.models.map((m) => {
       const model: DomainModel = { name: m.name, properties: m.properties.map(propertyToDocument) };
+      if (m.description) model.description = m.description;
       if (m.scope) model.scope = m.scope;
       if (m.authority) model.authority = m.authority;
       if (m.ttl) model.ttl = m.ttl as DomainModel['ttl'];
@@ -221,7 +225,7 @@ export function toDocument(
 }
 
 function propertyToDocument(p: ComposerField): DrefProperty {
-  const out: DrefProperty = { name: p.name, type: p.type };
+  const out: DrefProperty = { ...(p.id ? { id: p.id } : {}), name: p.name, type: p.type };
   if (p.required) out.required = true;
   if (p.key) out.key = true;
   if (p.list) out.list = true;

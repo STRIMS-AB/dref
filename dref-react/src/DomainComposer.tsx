@@ -6,7 +6,7 @@ import type { DomainDocument, DomainDraft } from '@dref/validator';
 import { COMPOSER_CSS } from './styles.js';
 import { DEFAULT_LABELS, fmt, getLabels, resolveLabels } from './labels.js';
 import type { ComposerLabels } from './labels.js';
-import { indexIssues } from './issues.js';
+import { NO_HINTS, indexHints, indexIssues } from './issues.js';
 import type { ComposerIssue, IssueIndex } from './issues.js';
 import { DomainPanel, EmptyState, ModelPanel, ScopePanel, newModel } from './editors.js';
 import type { ComposerMode, RuleOptionsFn, Selection } from './editors.js';
@@ -278,6 +278,25 @@ export interface DomainComposerProps {
   style?: CSSProperties;
   /** Show the JSON tab (view / paste / import). Default true. */
   showPreview?: boolean;
+  /**
+   * Show the domain's default formats (date, time, date-time) in the domain settings.
+   * Default true. A host that fixes the formats for every domain hides them: the
+   * document keeps the ones it was given.
+   */
+  showFormats?: boolean;
+  /**
+   * Show hints where the models disagree or repeat each other (the same property name
+   * with another type, a property checked in one model and not in another, the same
+   * rules on several properties), with the field type that would settle each. They are
+   * not validation issues. Default true.
+   */
+  showHints?: boolean;
+  /**
+   * Offer the sample domains (a shop, bookings, a support desk) while the domain has no
+   * model: one click fills it with a whole, valid domain to change, under the domain's
+   * own name. Default true.
+   */
+  showSamples?: boolean;
   /** Fixed height (e.g. '80vh' in a modal): panes then scroll internally. */
   height?: number | string;
   defaultTab?: ComposerTab;
@@ -304,6 +323,9 @@ export function DomainComposer(props: DomainComposerProps) {
     className,
     style,
     showPreview = true,
+    showFormats = true,
+    showHints = true,
+    showSamples = true,
     height,
     defaultTab = 'design',
     initialSelection,
@@ -315,6 +337,7 @@ export function DomainComposer(props: DomainComposerProps) {
   const L = useMemo<ComposerLabels>(() => resolveLabels(labels, locale), [labels, locale]);
   const composer = useDomainComposer({ initial: value ?? initial, validate, schemaUrl, onChange });
   const { draft, document, result, status, issues, dirty, apply, load, undo, redo, canUndo, canRedo, reset } = composer;
+  const hints = useMemo(() => (showHints && mode === 'full' ? indexHints(document) : NO_HINTS), [document, showHints, mode]);
 
   // Controlled reloads: a new `value` object whose content differs from what is shown replaces the draft.
   const lastValue = useRef(value);
@@ -513,13 +536,13 @@ export function DomainComposer(props: DomainComposerProps) {
           />
           <main className={cx('dc-main', fixed && 'dc-scroll')}>
             {selection.kind === 'domain' && mode === 'full' && (
-              <DomainPanel draft={draft} apply={apply} editable={editable} labels={L} issues={issues} select={select} mode={mode} ruleOptions={ruleOptions} />
+              <DomainPanel draft={draft} apply={apply} editable={editable} labels={L} issues={issues} select={select} mode={mode} ruleOptions={ruleOptions} showFormats={showFormats} hints={hints} showSamples={showSamples} />
             )}
             {selection.kind === 'scope' && mode === 'full' && (
               <ScopePanel key={`s${selection.index}`} index={selection.index} draft={draft} apply={apply} editable={editable} labels={L} issues={issues} select={select} mode={mode} />
             )}
             {selection.kind === 'model' && (
-              <ModelPanel key={`m${selection.index}`} index={selection.index} draft={draft} apply={apply} editable={editable} labels={L} issues={issues} select={select} mode={mode} ruleOptions={ruleOptions} issueTarget={issueTarget} />
+              <ModelPanel key={`m${selection.index}`} index={selection.index} draft={draft} apply={apply} editable={editable} labels={L} issues={issues} select={select} mode={mode} ruleOptions={ruleOptions} issueTarget={issueTarget} hints={hints} />
             )}
             {selection.kind !== 'model' && mode === 'mappings' && <EmptyState title={L.mappingsTab} hint={L.selectModel} />}
           </main>

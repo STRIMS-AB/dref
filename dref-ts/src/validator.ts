@@ -83,9 +83,18 @@ export class DrefValidationError extends Error {
 }
 
 /**
- * Validates a domain model definition itself.
+ * Validates a domain model definition itself, including that every rule can run
+ * on its property (specification §4.7): `unknownRule` (not in regl's catalog),
+ * `ruleType` (it targets another type, such as `positive` on a `String`, or
+ * `range` on a property that is not a list), `rulePattern` (a `pattern` that is
+ * not a regular expression). A property typed by a field type or a model
+ * reference has its type checked by {@link validateDomain}, which knows it.
+ *
+ * `formats` are the domain's: a `Date`, `DateTime` or `Time` whose format is
+ * `epoch` or `epochMillis` holds a number, so its rules must be rules for a
+ * number of seconds or milliseconds. {@link validateDomain} passes them.
  */
-export function validateModel(model: DomainModel): ValidationResult {
+export function validateModel(model: DomainModel, formats?: Formats): ValidationResult {
   const errors: ValidationError[] = [];
 
   if (!model.name || !MODEL_NAME_REGEX.test(model.name)) {
@@ -145,6 +154,10 @@ export function validateModel(model: DomainModel): ValidationResult {
       const issue = ruleParamIssue(c);
       if (issue) {
         errors.push({ field: prop.name, rule: 'param', message: issue });
+      }
+      const cannotRun = ruleCannotRun(c, prop.type, !!prop.list, formats);
+      if (cannotRun) {
+        errors.push({ field: prop.name, ...cannotRun });
       }
     }
   }
@@ -281,8 +294,18 @@ export function validateDomain(domain: DomainDocument): ValidationResult {
     if (model?.name) allModelNames.add(model.name);
   }
 
+  // The models with every field type and reference expanded, to check the rules
+  // a property carries from them; none when the document does not expand (its
+  // unknown field type or cycle is reported above or below).
+  let expanded: DomainModel[] | undefined;
+  try {
+    expanded = resolveModels(domain);
+  } catch {
+    expanded = undefined;
+  }
+
   const modelNames = new Set<string>();
-  for (const model of domain.models ?? []) {
+  for (const [modelIndex, model] of (domain.models ?? []).entries()) {
     const label = model?.name ?? '(unnamed)';
     if (model?.name && modelNames.has(model.name)) {
       errors.push({
@@ -331,9 +354,22 @@ export function validateDomain(domain: DomainDocument): ValidationResult {
       }
     }
 
-    const modelResult = validateModel(model);
+    const modelResult = validateModel(model, domain.defaults?.formats);
     errors.push(...modelResult.errors);
     warnings.push(...modelResult.warnings);
+
+    // A rule a property carries from its field type or its referenced key, or
+    // its own on a type only the domain knows, must run on it too.
+    const reported = new Set(modelResult.errors.map((e) => `${e.field}|${e.rule}|${e.message}`));
+    for (const prop of expanded?.[modelIndex]?.properties ?? []) {
+      for (const c of getRules(prop)) {
+        const cannotRun = ruleCannotRun(c, prop.type, !!prop.list, domain.defaults?.formats);
+        if (cannotRun && !reported.has(`${prop.name}|${cannotRun.rule}|${cannotRun.message}`)) {
+          reported.add(`${prop.name}|${cannotRun.rule}|${cannotRun.message}`);
+          errors.push({ field: `${label}.${prop.name}`, ...cannotRun });
+        }
+      }
+    }
 
     for (const mapping of model.mapsFrom ?? []) {
       const mappingResult = validateMappingDefinition(mapping);
@@ -510,19 +546,38 @@ export function resolveModels(domain: DomainDocument): DomainModel[] {
   }
 
   // A model reference is a foreign key: at instance level its value is the
-  // referenced model's key value, so the property validates as that key's
-  // scalar type. Falls back to String when the target (or its key) is unknown.
-  const keyTypeOf = (modelName: string, seen: Set<string>): FieldType => {
-    if (seen.has(modelName)) return 'String';
+  // referenced model's key value, so the property validates as that key and
+  // follows its rules: the key's field type's (base first), then the key's own,
+  // through a key that is itself a reference. `immutable` and rules naming a
+  // sibling (`$field`) stay with the key. Undefined when the key cannot be
+  // resolved (a reference cycle): the reference is then a String with no rules.
+  const keyOf = (modelName: string, seen: Set<string>): { type: FieldType; rules: DrefRule[] } | undefined => {
+    if (seen.has(modelName)) return undefined;
     seen.add(modelName);
     const target = byName.get(modelName);
     const props = target?.properties ?? [];
     const key = props.find((p) => p.key) ?? props[0];
     const t = key?.type;
-    if (t == null || BUILTIN_FIELD_TYPES.has(t)) return (t as FieldType) ?? 'String';
-    if (isModelReference(t)) return keyTypeOf(modelReferenceName(t), seen);
-    const macro = resolved.get(t);
-    return macro ? macro.type : 'String';
+    if (t == null) return undefined;
+    let type: FieldType;
+    let rules: DrefRule[];
+    if (BUILTIN_FIELD_TYPES.has(t)) {
+      type = t as FieldType;
+      rules = [];
+    } else if (isModelReference(t)) {
+      const referenced = keyOf(modelReferenceName(t), seen);
+      if (!referenced) return undefined;
+      ({ type, rules } = referenced);
+    } else {
+      const macro = resolved.get(t);
+      if (!macro) return undefined;
+      type = macro.type;
+      rules = getRules(macro);
+    }
+    return {
+      type,
+      rules: [...rules, ...getRules(key)].filter((r) => r.type !== 'immutable' && !isFieldRef(r.param))
+    };
   };
 
   return (domain.models ?? []).map(model => {
@@ -530,7 +585,11 @@ export function resolveModels(domain: DomainDocument): DomainModel[] {
       const typeLabel = prop.type;
       if (typeLabel == null || BUILTIN_FIELD_TYPES.has(typeLabel)) return { ...prop };
       if (isModelReference(typeLabel)) {
-        return { ...prop, type: keyTypeOf(modelReferenceName(typeLabel), new Set()) };
+        const key = keyOf(modelReferenceName(typeLabel), new Set());
+        if (!key) return { ...prop, type: 'String' as FieldType };
+        return key.rules.length
+          ? { ...prop, type: key.type, rules: [...key.rules, ...getRules(prop)] }
+          : { ...prop, type: key.type };
       }
       const macro = resolved.get(typeLabel);
       if (!macro) {
@@ -822,6 +881,93 @@ function ruleParamIssue(rule: DrefRule): string | null {
   }
 }
 
+/** A rule's target type in regl's catalog: the kind of value it speaks about. */
+type RuleTarget = 'STRING' | 'NUMBER' | 'INTEGER' | 'BOOLEAN' | 'LIST' | 'ANY' | 'DATETIME';
+
+/** Every rule of regl's catalog by code, with its target type (`regl-spec/catalog.json`). */
+const RULE_TARGETS: Record<string, RuleTarget> = {
+  minLength: 'STRING', maxLength: 'STRING', length: 'STRING', pattern: 'STRING', contains: 'STRING',
+  startsWith: 'STRING', endsWith: 'STRING', email: 'STRING', url: 'STRING', uuid: 'STRING',
+  languageCode: 'STRING', lowercase: 'STRING', uppercase: 'STRING', trimmed: 'STRING', notEmpty: 'STRING',
+  text: 'STRING', dateFormat: 'STRING', isoDate: 'STRING', isoDateTime: 'STRING', isoTime: 'STRING',
+  after: 'STRING', before: 'STRING',
+  greaterThan: 'NUMBER', greaterThanOrEqual: 'NUMBER', lessThan: 'NUMBER', lessThanOrEqual: 'NUMBER',
+  positive: 'NUMBER', negative: 'NUMBER', positiveInteger: 'NUMBER', negativeInteger: 'NUMBER',
+  multipleOf: 'NUMBER', precision: 'NUMBER',
+  isTrue: 'BOOLEAN', isFalse: 'BOOLEAN',
+  range: 'LIST', unique: 'LIST',
+  notNull: 'ANY', enum: 'ANY',
+  epoch: 'DATETIME', epochMillis: 'DATETIME'
+};
+
+/** regl's limit on a `pattern`: its engines refuse a longer one. */
+const MAX_PATTERN_LENGTH = 1000;
+
+/**
+ * The type a property's value (each element's, on a list) has for its rules,
+ * as the Java runtime hands it to regl: a temporal value is a text, or an
+ * instant (a number) under an `epoch`/`epochMillis` format. Undefined for a
+ * type that is not a builtin.
+ */
+function valueTarget(type: string, formats?: Formats): RuleTarget | undefined {
+  if (isEpochFormattedTemporal(type, formats)) return 'DATETIME';
+  switch (type) {
+    case 'String':
+    case 'Date':
+    case 'DateTime':
+    case 'Time':
+      return 'STRING';
+    case 'Number':
+      return 'NUMBER';
+    case 'Integer':
+      return 'INTEGER';
+    case 'Boolean':
+      return 'BOOLEAN';
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Why a rule cannot run on a property of `type`, or `null` when it runs:
+ * `unknownRule`, `ruleType` or `rulePattern` (specification §4.7). The type is
+ * checked only when it is a builtin. `immutable` is DRef's marker, not a rule.
+ */
+function ruleCannotRun(
+  rule: DrefRule,
+  type: string,
+  list: boolean,
+  formats?: Formats
+): { rule: string; message: string } | null {
+  const code = String(rule.type);
+  if (code === 'immutable') return null;
+  const target = RULE_TARGETS[code];
+  if (!target) {
+    return { rule: 'unknownRule', message: `Unknown rule '${code}': regl's catalog has no such rule.` };
+  }
+  const declared = valueTarget(type, formats);
+  const fits =
+    declared === undefined ||
+    target === 'ANY' ||
+    target === declared ||
+    (target === 'NUMBER' && declared === 'INTEGER') ||
+    (target === 'LIST' && list);
+  if (!fits) {
+    return { rule: 'ruleType', message: `Field declares type ${declared} but rule '${code}' targets ${target}.` };
+  }
+  if (code === 'pattern' && typeof rule.param === 'string' && !isFieldRef(rule.param)) {
+    if (rule.param.length > MAX_PATTERN_LENGTH) {
+      return { rule: 'rulePattern', message: `Regex pattern is longer than ${MAX_PATTERN_LENGTH} characters.` };
+    }
+    try {
+      new RegExp(rule.param);
+    } catch (e) {
+      return { rule: 'rulePattern', message: e instanceof Error ? e.message : String(e) };
+    }
+  }
+  return null;
+}
+
 /** Rules that never take a parameter, mirroring the Java evaluator registry. */
 const PARAMLESS_RULES = new Set([
   'immutable',
@@ -846,6 +992,25 @@ const PARAMLESS_RULES = new Set([
   'isoDateTime',
   'isoTime'
 ]);
+
+/**
+ * The ISO form of a `DateTime`: in UTC, to the second. A value in it may carry a fraction
+ * of a second after its seconds, one to nine digits; `Z` is a literal, so no offset.
+ */
+const ISO_DATETIME_FORM = 'YYYY-MM-DDTHH:mm:ssZ';
+const ISO_DATETIME_FORM_VALUE = /^\d{4}-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z$/;
+
+/**
+ * Whether a value is written in the ISO form of a `DateTime`, as the Java validator reads
+ * it: the fields within their ranges, and nothing after 24:00:00, the end of a day.
+ */
+function inIsoDateTimeForm(value: any): boolean {
+  const m = ISO_DATETIME_FORM_VALUE.exec(String(value));
+  if (!m) return false;
+  const [month, day, hour, minute, second] = m.slice(1, 6).map(Number);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || minute > 59 || second > 59) return false;
+  return hour < 24 || (hour === 24 && minute === 0 && second === 0 && !/[1-9]/.test(m[6] ?? ''));
+}
 
 /**
  * Domain-format type membership for temporal fields. When the domain declares an
@@ -1174,6 +1339,10 @@ function evaluateRule(
           }
         } else if (p === 'HH:mm:ss') {
           if (!/^\d{2}:\d{2}:\d{2}$/.test(value)) {
+            record(`Value does not match required date format: ${param}`);
+          }
+        } else if (p === ISO_DATETIME_FORM) {
+          if (!inIsoDateTimeForm(value)) {
             record(`Value does not match required date format: ${param}`);
           }
         } else if (p === 'iso' || p === 'iso8601') {

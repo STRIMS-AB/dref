@@ -38,7 +38,6 @@ export const STRING_OPTIONS: RuleOption[] = [
 ];
 
 export const NUMBER_OPTIONS: RuleOption[] = [
-  { type: 'integer' },
   { type: 'positive' },
   { type: 'negative' },
   { type: 'positiveInteger' },
@@ -94,7 +93,7 @@ export const TTL_UNITS: { unit: string; label: string }[] = [
 /** Base rule choices for a (builtin) property type, computed with its list flag. */
 export function optionsFor(type: string, list: boolean): RuleOption[] {
   if (list) return LIST_OPTIONS;
-  if (type === 'Number') return NUMBER_OPTIONS;
+  if (type === 'Number' || type === 'Integer') return NUMBER_OPTIONS;
   if (type === 'Boolean') return BOOLEAN_OPTIONS;
   if (type === 'Date' || type === 'DateTime' || type === 'Time') return TEMPORAL_OPTIONS;
   return STRING_OPTIONS;

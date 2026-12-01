@@ -15,9 +15,9 @@ const sample: DomainDocument = {
     { name: 'Product', scope: 'catalog', authority: 'internal', description: 'The canonical product record shared by your storefront and fulfilment services.',
       properties: [
         { name: 'id', type: 'String', required: true, key: true },
-        { name: 'sku', type: 'String', required: true, constraints: [{ type: 'notEmpty' }] },
+        { name: 'sku', type: 'String', required: true, rules: [{ type: 'notEmpty' }] },
         { name: 'name', type: 'String', required: true },
-        { name: 'price', type: 'Number', constraints: [{ type: 'positive' }] },
+        { name: 'price', type: 'Number', rules: [{ type: 'positive' }] },
         { name: 'tags', type: 'String', list: true },
       ],
       mapsFrom: [{ name: 'ERPProduct', provider: 'ERP', version: '2026-01', description: 'Normalize product records from the upstream catalogue.',
@@ -26,7 +26,7 @@ const sample: DomainDocument = {
     },
     { name: 'Category', scope: 'catalog', properties: [{ name: 'id', type: 'String', key: true }, { name: 'name', type: 'String' }] },
     { name: 'Warehouse', scope: 'inventory', properties: [{ name: 'id', type: 'String', key: true }, { name: 'capacity', type: 'Number' }] },
-    { name: 'Supplier', scope: 'partners', properties: [{ name: 'id', type: 'String', key: true }, { name: 'email', type: 'String', constraints: [{ type: 'email' }] }] },
+    { name: 'Supplier', scope: 'partners', properties: [{ name: 'id', type: 'String', key: true }, { name: 'email', type: 'String', rules: [{ type: 'email' }] }] },
   ],
 };
 

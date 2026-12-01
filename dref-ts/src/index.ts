@@ -2,3 +2,8 @@ export * from './types.js';
 export * from './validator.js';
 export * from './mapper.js';
 export * from './composer.js';
+export * from './example.js';
+export * from './coherence.js';
+export * from './catalog.js';
+export * from './starters.js';
+export * from './samples.js';

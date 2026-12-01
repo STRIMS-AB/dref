@@ -118,6 +118,12 @@ export interface DrefFieldType {
 }
 
 export interface DrefProperty {
+  /**
+   * A host's own, stable identity for the property, when it has one: DRef carries it
+   * through a draft and back and never reads it, so a host can tell a renamed property
+   * from a new one.
+   */
+  id?: string;
   name: string;
   type: FieldType | string;
   required?: boolean;
@@ -144,6 +150,8 @@ export interface Range {
 
 export interface DomainModel {
   name: string;
+  /** What the model is, for the people who read the domain. */
+  description?: string;
   /**
    * Optional reference to one of the domain's scopes by name. Not mandatory —
    * a model without a scope lives directly in the domain.

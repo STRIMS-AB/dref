@@ -21,8 +21,8 @@ export type {
   ValidationRow,
   UseComposerStatus,
 } from './DomainComposer.js';
-export { indexIssues } from './issues.js';
-export type { ComposerIssue, IssueIndex, IssueTarget } from './issues.js';
+export { indexIssues, indexHints } from './issues.js';
+export type { ComposerIssue, IssueIndex, IssueTarget, HintIndex } from './issues.js';
 export { COMPOSER_CSS } from './styles.js';
 export {
   STRING_OPTIONS,

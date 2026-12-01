@@ -31,6 +31,20 @@ export interface ComposerLabels {
   download: string;
   copy: string;
   copied: string;
+  hints: string;
+  hintsHint: string;
+  makeFieldType: string;
+  useType: string;
+  tryTab: string;
+  tryTitle: string;
+  tryHint: string;
+  tryRecord: string;
+  tryExample: string;
+  tryValid: string;
+  tryNotJson: string;
+  tryNotRecord: string;
+  tryUnknown: string;
+  tryUnavailable: string;
   undo: string;
   redo: string;
   reset: string;
@@ -67,6 +81,9 @@ export interface ComposerLabels {
   dateTimeFormat: string;
   fieldTypes: string;
   fieldTypesHint: string;
+  addStarter: string;
+  samples: string;
+  samplesHint: string;
   fieldTypeName: string;
   addFieldType: string;
   baseType: string;
@@ -86,6 +103,28 @@ export interface ComposerLabels {
   noScope: string;
   authority: string;
   authorityHint: string;
+  authorityClient: string;
+  authorityInternal: string;
+  authorityExternal: string;
+  authorityProperty: string;
+  typeString: string;
+  typeNumber: string;
+  typeInteger: string;
+  typeBoolean: string;
+  typeDate: string;
+  typeDateTime: string;
+  typeTime: string;
+  typeFieldType: string;
+  typeReference: string;
+  /**
+   * What a rule asks, by its code (`rule.minLength`), with `{value}` for its parameter.
+   * Optional: a rule without one reads as regl's catalogue says it, in English.
+   */
+  [rule: `rule.${string}`]: string;
+  /** What a ready-made field type holds, by its name (`starter.email`). Optional: without one it reads as DRef says it, in English. */
+  [starter: `starter.${string}`]: string;
+  /** What a sample domain models, by its id (`sample.shop`). Optional: without one it reads as DRef says it, in English. */
+  [sample: `sample.${string}`]: string;
   ttl: string;
   ttlHint: string;
   count: string;
@@ -183,6 +222,20 @@ export const DEFAULT_LABELS: ComposerLabels = {
   download: 'Download',
   copy: 'Copy JSON',
   copied: 'Copied',
+  hints: 'Hints',
+  hintsHint: 'Where the models disagree or repeat each other.',
+  makeFieldType: 'Make field type {name}',
+  useType: 'Use {name}',
+  tryTab: 'Try',
+  tryTitle: 'Try a record',
+  tryHint: 'An example that follows the model. Change it to see what the model refuses.',
+  tryRecord: 'A record of {name}, as JSON',
+  tryExample: 'New example',
+  tryValid: 'This record is valid.',
+  tryNotJson: 'Not JSON: {message}',
+  tryNotRecord: 'A record is a JSON object.',
+  tryUnknown: 'The model has no property {name}.',
+  tryUnavailable: 'The model cannot be checked: {message}',
   undo: 'Undo',
   redo: 'Redo',
   reset: 'Reset changes',
@@ -216,6 +269,9 @@ export const DEFAULT_LABELS: ComposerLabels = {
   dateTimeFormat: 'Date-time',
   fieldTypes: 'Field types',
   fieldTypesHint: 'Reusable named types (e.g. emailAddress) that properties can use as their type.',
+  addStarter: 'Add a ready-made type',
+  samples: 'Start from a sample',
+  samplesHint: 'A small, whole domain to change into yours.',
   fieldTypeName: 'Type name',
   addFieldType: 'New field type',
   baseType: 'Base type',
@@ -233,6 +289,19 @@ export const DEFAULT_LABELS: ComposerLabels = {
   noScope: '— none —',
   authority: 'Authority',
   authorityHint: 'Who owns the record.',
+  authorityClient: 'Created or supplied directly by users or client applications.',
+  authorityInternal: 'Generated and managed by the backend itself.',
+  authorityExternal: 'Ingested or synced from another platform (a payment provider, an ERP, a CRM).',
+  authorityProperty: 'Who may set this value. Empty: the model\'s authority.',
+  typeString: 'Text.',
+  typeNumber: 'A number, with or without decimals.',
+  typeInteger: 'A whole number.',
+  typeBoolean: 'true or false.',
+  typeDate: 'A day without a time, written as {format}.',
+  typeDateTime: 'A moment in time, written as {format}.',
+  typeTime: 'A time of day, written as {format}.',
+  typeFieldType: 'A field type of this domain: {base}, {rules}.',
+  typeReference: 'A reference: the key of {name}, with its type and rules.',
   ttl: 'TTL',
   ttlHint: 'Retention, integer + unit (s m h d M y), e.g. 30d',
   count: 'Instance count',
@@ -331,5 +400,6 @@ export function getLabels(locale?: string): ComposerLabels {
 
 export function resolveLabels(overrides?: Partial<ComposerLabels>, locale?: string): ComposerLabels {
   const base = getLabels(locale);
-  return overrides ? { ...base, ...overrides } : base;
+  // A partial override leaves a rule's own words out, never undefined in their place
+  return overrides ? ({ ...base, ...overrides } as ComposerLabels) : base;
 }
