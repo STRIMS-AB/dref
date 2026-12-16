@@ -20,7 +20,7 @@ test('react: composer renders an imported document with live validation', () => 
           { name: 'id', type: 'String', required: true, key: true },
           { name: 'sku', type: 'String', rules: [{ type: 'startsWith', param: 'itm_' }] },
         ],
-        mapsFrom: [{ name: 'Legacy Item', provider: 'ERP', fields: ['old_id'] }],
+        mapsFrom: [{ name: 'Legacy Item', provider: 'ERP', fields: [{ from: 'old_id', to: 'id' }] }],
       },
     ],
   };
@@ -269,4 +269,26 @@ test('react: a domain without models offers whole samples to start from', () => 
   for (const props of [{ initial: filled, initialSelection: { kind: 'domain' } }, { initial: empty, showSamples: false }, { initial: empty, editable: false }]) {
     assert.doesNotMatch(renderToString(React.createElement(DomainComposer, props)), /Start from a sample/);
   }
+});
+
+test('react: a host\'s own types are offered beside the builtins and checked as known', () => {
+  const doc = { name: 'Site', scopes: [], defaults: { fields: { headline: { type: 'Words', rules: [{ type: 'maxLength', param: 80 }] } } },
+    models: [{ name: 'Article', properties: [{ name: 'id', type: 'String', key: true }, { name: 'title', type: 'headline' }, { name: 'picture', type: 'Picture' }] }] };
+  const extraTypes = [{ name: 'Words', description: 'Words for people.' }, { name: 'Picture', description: 'A picture, by its key.' }];
+  // Without them the document names types nobody declares
+  assert.match(renderToString(React.createElement(DomainComposer, { initial: doc })), /unknown field type/);
+  const html = renderToString(React.createElement(DomainComposer, { initial: doc, extraTypes, labels: { extraTypes: 'Content' } }));
+  assert.doesNotMatch(html, /unknown field type/);
+  assert.match(html, /Valid/);
+  assert.match(html, /<optgroup label="Content"><option value="Words" title="Words for people\.">Words<\/option><option value="Picture" title="A picture, by its key\."/);
+  assert.match(html, /<option value="Picture" title="A picture, by its key\." selected="">Picture<\/option>/, 'a property keeps the type by its name');
+  // The document itself declares nothing for them
+  const json = renderToString(React.createElement(DomainComposer, { initial: doc, extraTypes, defaultTab: 'json' }));
+  assert.doesNotMatch(json, /&quot;Picture&quot;: \{/);
+  // A field type built on one is checked as its builtin: a String's rules are offered
+  const settings = renderToString(React.createElement(DomainComposer, { initial: doc, extraTypes, initialSelection: { kind: 'domain' } }));
+  assert.match(settings, /<option value="minLength"/);
+  // A field type of the domain cannot take one's name
+  const taken = { ...doc, defaults: { fields: { Words: { type: 'String' } } } };
+  assert.match(renderToString(React.createElement(DomainComposer, { initial: taken, extraTypes, initialSelection: { kind: 'domain' } })), /identifier, not a builtin/);
 });

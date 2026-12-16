@@ -12,12 +12,23 @@ public record DomainModel(
     Range count,
     String scope,
     List<MappingDefinition> mapsFrom,
-    List<Property> properties
+    List<Property> properties,
+    String description,
+    String display,
+    boolean deprecated
 ) {
     public DomainModel {
         if (authority == null) authority = ModelAuthority.INTERNAL;
-        if (mapsFrom == null) mapsFrom = List.of();
-        if (properties == null) properties = List.of();
+        mapsFrom = mapsFrom == null ? List.of() : List.copyOf(mapsFrom);
+        properties = properties == null ? List.of() : List.copyOf(properties);
+    }
+
+    /**
+     * Convenience constructor matching DRef 1.0 (without description, display, or deprecated).
+     */
+    public DomainModel(String name, ModelAuthority authority, String ttl, Range count,
+                       String scope, List<MappingDefinition> mapsFrom, List<Property> properties) {
+        this(name, authority, ttl, count, scope, mapsFrom, properties, null, null, false);
     }
 
     /**
@@ -26,19 +37,32 @@ public record DomainModel(
      */
     public DomainModel(String name, ModelAuthority authority, String ttl,
                        Range count, List<Property> properties) {
-        this(name, authority, ttl, count, null, List.of(), properties);
+        this(name, authority, ttl, count, null, List.of(), properties, null, null, false);
     }
 
     /**
-     * Architectural classification is derived, not declared. A model that
-     * declares a count range is a {@code configuration}; otherwise a model whose
-     * every property is immutable is a {@code value}; anything else is an
-     * {@code entity} and must declare at least one key property.
+     * Architectural classification is derived, not declared (DRef 1.1.0 §2.2):
+     * <ul>
+     *   <li>{@code configuration} when {@link #hasCountRange()} and either there is no key
+     *       or {@code count.max == 1} (so bounded entities like {@code max: 50000} stay entities);</li>
+     *   <li>{@code event} when {@link #isImmutable()} and {@link #hasKey()};</li>
+     *   <li>{@code value} when {@link #isImmutable()} without a key;</li>
+     *   <li>{@code entity} otherwise (must declare at least one key property).</li>
+     * </ul>
      */
     public ModelType classify() {
-        if (hasCountRange()) return ModelType.CONFIGURATION;
-        if (isImmutable()) return ModelType.VALUE;
+        if (hasCountRange() && (!hasKey() || Integer.valueOf(1).equals(count.max()))) {
+            return ModelType.CONFIGURATION;
+        }
+        if (isImmutable()) {
+            return hasKey() ? ModelType.EVENT : ModelType.VALUE;
+        }
         return ModelType.ENTITY;
+    }
+
+    /** Whether at least one property is marked as a key. */
+    public boolean hasKey() {
+        return properties.stream().anyMatch(Property::key);
     }
 
     /**
@@ -49,14 +73,30 @@ public record DomainModel(
     }
 
     /**
-     * An instance is immutable when every property is immutable.
+     * An instance is immutable when it has at least one property and every property is immutable.
      */
     public boolean isImmutable() {
-        return properties.stream().allMatch(Property::isImmutable);
+        return !properties.isEmpty() && properties.stream().allMatch(Property::isImmutable);
     }
 
     public boolean isMutable() {
         return !isImmutable();
+    }
+
+    /** Looks up a property by exact name, or returns {@code null}. */
+    public Property property(String propertyName) {
+        for (Property p : properties) {
+            if (p.name().equals(propertyName)) return p;
+        }
+        return null;
+    }
+
+    /** Looks up a {@code mapsFrom} definition by exact name, or returns {@code null}. */
+    public MappingDefinition mapping(String mappingName) {
+        for (MappingDefinition m : mapsFrom) {
+            if (m.name().equals(mappingName)) return m;
+        }
+        return null;
     }
 
     public static Builder builder(String name) {
@@ -69,6 +109,9 @@ public record DomainModel(
         private String ttl = null;
         private Range count = null;
         private String scope = null;
+        private String description = null;
+        private String display = null;
+        private boolean deprecated = false;
         private final List<MappingDefinition> mapsFrom = new ArrayList<>();
         private final List<Property> properties = new ArrayList<>();
 
@@ -80,11 +123,14 @@ public record DomainModel(
         public Builder ttl(String ttl) { this.ttl = ttl; return this; }
         public Builder count(Range count) { this.count = count; return this; }
         public Builder scope(String scope) { this.scope = scope; return this; }
+        public Builder description(String description) { this.description = description; return this; }
+        public Builder display(String display) { this.display = display; return this; }
+        public Builder deprecated(boolean deprecated) { this.deprecated = deprecated; return this; }
         public Builder map(MappingDefinition mapping) { this.mapsFrom.add(mapping); return this; }
         public Builder property(Property property) { this.properties.add(property); return this; }
 
         public DomainModel build() {
-            return new DomainModel(name, authority, ttl, count, scope, mapsFrom, properties);
+            return new DomainModel(name, authority, ttl, count, scope, mapsFrom, properties, description, display, deprecated);
         }
     }
 }

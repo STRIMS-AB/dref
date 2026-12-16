@@ -8,7 +8,9 @@ import type {
   Formats,
   MappingDefinition,
   ModelAuthority,
+  PropertyRelation,
   Range,
+  Sensitivity,
   Transform,
   ValidationResult
 } from './types.js';
@@ -37,6 +39,12 @@ export interface ComposerField {
   list: boolean;
   authority?: ModelAuthority;
   description?: string;
+  relation?: PropertyRelation;
+  searchable?: boolean;
+  sensitivity?: Sensitivity;
+  unit?: string;
+  deprecated?: boolean;
+  immutable?: boolean;
   rules: ComposerRule[];
 }
 
@@ -71,6 +79,8 @@ export interface ComposerModel {
   ttl?: string;
   count?: Range;
   description?: string;
+  display?: string;
+  deprecated?: boolean;
   mapsFrom: ComposerMapping[];
   properties: ComposerField[];
 }
@@ -135,7 +145,9 @@ function modelFromDocument(m: DomainModel): ComposerModel {
     authority: m.authority,
     ttl: m.ttl,
     count: m.count,
-    description: (m as { description?: string }).description,
+    description: m.description,
+    display: m.display,
+    deprecated: m.deprecated,
     mapsFrom: (m.mapsFrom ?? []).map(mappingFromDocument),
     properties: (m.properties ?? []).map(propertyFromDocument),
   };
@@ -157,6 +169,12 @@ function propertyFromDocument(p: DrefProperty): ComposerField {
     list: p.list ?? false,
     authority: p.authority,
     description: p.description,
+    ...(p.relation ? { relation: { ...p.relation } } : {}),
+    ...(p.searchable !== undefined ? { searchable: p.searchable } : {}),
+    ...(p.sensitivity ? { sensitivity: p.sensitivity } : {}),
+    ...(p.unit ? { unit: p.unit } : {}),
+    ...(p.deprecated ? { deprecated: true } : {}),
+    ...(p.immutable ? { immutable: true } : {}),
     rules: rulesList,
   };
 }
@@ -211,6 +229,8 @@ export function toDocument(
     output.models = draft.models.map((m) => {
       const model: DomainModel = { name: m.name, properties: m.properties.map(propertyToDocument) };
       if (m.description) model.description = m.description;
+      if (m.display) model.display = m.display;
+      if (m.deprecated) model.deprecated = true;
       if (m.scope) model.scope = m.scope;
       if (m.authority) model.authority = m.authority;
       if (m.ttl) model.ttl = m.ttl as DomainModel['ttl'];
@@ -229,8 +249,21 @@ function propertyToDocument(p: ComposerField): DrefProperty {
   if (p.required) out.required = true;
   if (p.key) out.key = true;
   if (p.list) out.list = true;
+  if (p.immutable) out.immutable = true;
   if (p.authority) out.authority = p.authority;
   if (p.description) out.description = p.description;
+  if (p.relation) {
+    const rel: PropertyRelation = {};
+    if (p.relation.as?.trim()) rel.as = p.relation.as.trim();
+    if (p.relation.description?.trim()) rel.description = p.relation.description.trim();
+    if (p.relation.inverse?.trim()) rel.inverse = p.relation.inverse.trim();
+    if (p.relation.inverseDescription?.trim()) rel.inverseDescription = p.relation.inverseDescription.trim();
+    if (Object.keys(rel).length > 0) out.relation = rel;
+  }
+  if (p.searchable !== undefined) out.searchable = p.searchable;
+  if (p.sensitivity) out.sensitivity = p.sensitivity;
+  if (p.unit?.trim()) out.unit = p.unit.trim();
+  if (p.deprecated) out.deprecated = true;
   if (p.rules && p.rules.length > 0) {
     out.rules = p.rules.map(ruleToDocument);
   }

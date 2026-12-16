@@ -1,6 +1,6 @@
 # DRef Specification — Open Domain Model, Validation & Mapping Contract
 
-**Version:** 1.0.0  
+**Version:** 1.1.0  
 **Authority:** [dref.dev](https://dref.dev)  
 **Standard URI:** `https://dref.dev/schemas/v1/specification.json`
 
@@ -65,6 +65,8 @@ it is a lightweight membership marker, not an ownership container. A model is ad
 | **`ttl`** | `string` | `<integer><unit>` — `s`, `m`, `h`, `d`, `M`, `y` | Retention duration expression. An omitted `ttl` is lifecycle-manager-determined (persistent by default) and is not modelled in DRef. |
 | **`count`** | `range` | `{ min?, max? }` | Inclusive instance-count range. Either bound optional; absent means unbounded instance count. `min` defaults to `0` when omitted. |
 | **`description`** | `string` | Free text | Optional: what the model is, for the people who read the domain. |
+| **`display`** | `string` | Property name or `{prop}` template | Optional: human-readable label for an instance (e.g. `name` or `{firstName} {lastName}`). |
+| **`deprecated`** | `boolean` | `true` / `false` | Optional: marks a model superseded during non-breaking evolution. |
 | **`scope`** | `string` | Lowercase kebab-case `^[a-z0-9_-]+$` | Optional reference to a Scope declared in the document's `scopes` array. Referencing an undeclared scope is invalid. |
 | **`mapsFrom`** | `array` | Mapping Definition[] | Incoming mapping definitions describing how foreign payloads are imported onto this model (see §6). |
 | **`properties`** | `array` | Property[] | The model's properties with their types and rules. |
@@ -74,15 +76,10 @@ it is a lightweight membership marker, not an ownership container. A model is ad
 A model's architectural classification is **derived, not declared** — the document carries **no `type`
 attribute**. Validators and tooling classify a model from its structure alone:
 
-- **`configuration`** — the model declares a `count` range, typically `{ "max": 1 }`, with a fixed
-  property set governing operational or application runtime parameters (e.g. `GatewaySettings`,
-  `RateLimitRule`).
-- **`value`** — *every* property declares the `immutable` rule, so the object is identified
-  entirely by its attributes rather than identity (e.g. `Money`, `Address`, `GeoCoordinates`).
-  Announcing a `key` alongside all-`immutable` properties captures **append-only / event** intent
-  (e.g. `PaymentProcessed`, `UserLoggedIn`) — an event-style model is simply a value with a key.
-- **`entity`** — anything else: a model with at least one mutable property and its own identity and
-  lifecycle (e.g. `Customer`, `Order`, `Account`).
+- **`configuration`** — the model declares a `count` range **and** either declares no `key` or caps instances at `max: 1` (e.g. `GatewaySettings`, `RateLimitRule`). A keyed model with `count: { max: 50000 }` remains a bounded `entity`.
+- **`event`** — *every* property (at least one) declares the `immutable` rule **and** the model declares a `key` (append-only record such as `PaymentProcessed`, `UserLoggedIn`).
+- **`value`** — *every* property (at least one) declares the `immutable` rule with no `key`, so the object is identified entirely by its attributes (e.g. `Money`, `Address`, `GeoCoordinates`).
+- **`entity`** — anything else: a model with at least one mutable property (or no properties) and its own identity and lifecycle (e.g. `Customer`, `Order`, `Account`).
 
 Mutability follows the same derivation: a model instance is immutable when *every* property declares the
 `immutable` rule; an entity's uniqueness is defined by its composite `key` properties. Neither is a
@@ -104,7 +101,7 @@ Authority appears at two levels with different jobs:
 
 ### 2.4 Model Retention (`ttl`)
 - `ttl` is an **expression** of an integer and a unit — `s` (seconds), `m` (minutes), `h` (hours),
-  `d` (days), `M` (months), `y` (years): e.g. `"5s"`, `"2m"`, `"24h"`, `"30d"`, `"1M"`. It is not an
+  `d` (days), `M` (months = 30 days = `2_592_000` s), `y` (years = 365 days = `31_536_000` s): e.g. `"5s"`, `"2m"`, `"24h"`, `"30d"`, `"1M"`. It is not an
   enum of fixed values.
 - A model with **no** `ttl` (null) is governed by the lifecycle manager — which is currently outside
   DRef's scope — and may be treated as persistent by default. DRef only models explicit retention
@@ -211,7 +208,41 @@ Semantics:
   expanded property is reported like any other (§4.7).
 
 The referenced model's key property may equally be the target of the deep-query traversal described by
-consumers; DRef only defines the link, not the traversal.
+consumers. Since DRef 1.1.0, a `#Model` property may also declare an optional **`relation`** object
+carrying traversal and semantic metadata (forbidden on non-`#Model` properties):
+
+```json
+{
+  "name": "customerId",
+  "type": "#Customer",
+  "required": true,
+  "relation": {
+    "as": "customer",
+    "description": "Buyer who placed the order",
+    "inverse": "orders",
+    "inverseDescription": "Orders placed by this customer"
+  }
+}
+```
+
+- `as` names the forward navigation field on the owning model; `inverse` names the reverse navigation
+  field on the referenced model. Both must match `^[A-Za-z][A-Za-z0-9_]{0,63}$`, may not be `none`,
+  and may not collide with any property or other relation name on their respective models.
+- Cardinality is derived from `list`: `one` when `false`/omitted, `many` when `true`. The inverse is
+  `many` (or `one` when the referencing property is `key: true` or carries a `unique` rule).
+
+### 3.2 Property Semantic Attributes (1.1.0)
+
+Every property (and every domain field type under `defaults.fields`, inherited via expansion with
+the property overriding) may declare:
+
+- **`searchable`** (`boolean`) — whether the property should be indexed for text search. Defaults to
+  `true` for non-`secret` `String` properties (and field types whose base is `String`), `false` otherwise.
+- **`sensitivity`** (`"public" | "internal" | "personal" | "secret"`) — data classification; defaults
+  to `"internal"`. `"personal"` marks personal data (e.g. GDPR); `"secret"` must never be indexed or
+  exposed through exploration APIs.
+- **`unit`** (`string`) — optional unit or currency code (e.g. `"EUR"`, `"kg"`, `"ms"`, `"%"`).
+- **`deprecated`** (`boolean`, property only) — marks a property superseded during evolution.
 
 ---
 
@@ -540,6 +571,10 @@ Each field type is an object:
 | **`type`** | **yes** | Base builtin field type (`String`, `Number`, `Integer`, `Boolean`, `Date`, `DateTime`, `Time`) **or** another declared field type. |
 | **`list`** | no | When `true`, every property referencing this field type is a list. |
 | **`rules`** | no | Rule catalog entries applied to every property referencing this field type. |
+| **`description`** | no | Human-readable explanation of this field type. |
+| **`searchable`** | no | Default `searchable` hint inherited by properties referencing this field type. |
+| **`sensitivity`** | no | Default `sensitivity` inherited by properties referencing this field type. |
+| **`unit`** | no | Default `unit` inherited by properties referencing this field type. |
 
 ```json
 {
@@ -622,7 +657,19 @@ A document's models are enforced at runtime by the reference validators two ways
   declared, otherwise the model's `authority` (which defaults to `internal` when omitted). Properties the
   payload does not set are unrestricted, so the same function guards both create and update writes;
   `immutable` and `authority` compose (authority is still meaningful at creation time). A `null` writer
-  skips the authority check.
+  skips the authority check. When an optional `previous` state is supplied (for full-object `PUT`
+  replacements), `authority` and `immutable` are checked only on properties added, removed, or whose
+  value differs from `previous`.
+
+### 5.4 Compatibility Checking (1.1.0)
+
+Reference implementations expose `DrefCompatibility.diff(before, after)` (Java) and
+`diffCompatibility(before, after)` (TypeScript), classifying every difference between two domains as
+`BREAKING` (removing a model/property, adding a `required` property, changing type/list/key/authority,
+tightening a blocking rule or `sensitivity`, shortening `ttl`, lowering `count.max`, raising `count.min`,
+removing/renaming an existing `relation` name or `mapsFrom` entry, changing a model's `scope`) or
+`NON_BREAKING` (adding an optional property, adding `enum` values or relaxing rules, deprecating,
+updating descriptions/display/unit, lengthening `ttl`, widening `count`, adding a new relation or mapping).
 
 Reference implementations expose `OrThrow` variants and `onInvalid` callbacks mirroring `validateInstance`.
 

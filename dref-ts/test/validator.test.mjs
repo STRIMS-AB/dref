@@ -224,7 +224,7 @@ test('model classification is derived, not declared', () => {
       { name: 'amount', type: 'Number', rules: [{ type: 'immutable' }] }
     ]
   };
-  assert.equal(classifyModel(valueWithKey), 'value', 'events fold into values: key plus all-immutable');
+  assert.equal(classifyModel(valueWithKey), 'event', 'events: key plus all-immutable');
   assert.equal(validateModel(valueWithKey).isValid, true);
 
   const configurationByCount = {

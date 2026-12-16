@@ -184,8 +184,12 @@ public class DrefDomain {
                     Map<String, Object> decl = mapOf(fieldEntry.getValue());
                     rawFields.put(name, new RawFieldType(
                             str(decl, "type"),
-                            bool(decl.get("list")),
-                            parseRules(list(decl.get("rules")))));
+                            bool(decl != null ? decl.get("list") : null),
+                            parseRules(list(decl != null ? decl.get("rules") : null)),
+                            str(decl, "description"),
+                            boolObj(decl != null ? decl.get("searchable") : null),
+                            Sensitivity.fromString(str(decl, "sensitivity")),
+                            str(decl, "unit")));
                 }
             } else {
                 extra.put(key, e.getValue());
@@ -219,10 +223,16 @@ public class DrefDomain {
             throw new IllegalArgumentException("Domain field type cycle detected: " + String.join(" -> ", cycle));
         }
         RawFieldType decl = raw.get(name);
-        FieldType builtin = decl != null ? FieldType.fromLabelOrNull(decl.typeLabel()) : null;
+        if (decl == null || decl.typeLabel() == null) {
+            throw new IllegalArgumentException("Unknown field type: '" + name
+                    + "' (declare it under defaults.fields or use a builtin type).");
+        }
+        FieldType builtin = FieldType.fromLabelOrNull(decl.typeLabel());
         if (builtin != null) {
             stack.remove(name);
-            DomainFieldType result = new DomainFieldType(builtin, decl.list(), decl.rules());
+            DomainFieldType result = new DomainFieldType(
+                    builtin, decl.list(), decl.rules(),
+                    decl.description(), decl.searchable(), decl.sensitivity(), decl.unit());
             resolved.put(name, result);
             return result;
         }
@@ -230,7 +240,14 @@ public class DrefDomain {
         stack.remove(name);
         List<Rule> merged = new ArrayList<>(base.rules());
         merged.addAll(decl.rules());
-        DomainFieldType result = new DomainFieldType(base.type(), base.list() || decl.list(), merged);
+        DomainFieldType result = new DomainFieldType(
+                base.type(),
+                base.list() || decl.list(),
+                merged,
+                decl.description(),
+                decl.searchable() != null ? decl.searchable() : base.searchable(),
+                decl.sensitivity() != null ? decl.sensitivity() : base.sensitivity(),
+                decl.unit() != null ? decl.unit() : base.unit());
         resolved.put(name, result);
         return result;
     }
@@ -251,7 +268,10 @@ public class DrefDomain {
         }
         DomainModel.Builder builder = DomainModel.builder(modelName)
                 .authority(ModelAuthority.fromString(str(model, "authority")))
-                .scope(str(model, "scope"));
+                .scope(str(model, "scope"))
+                .description(str(model, "description"))
+                .display(str(model, "display"))
+                .deprecated(bool(model.get("deprecated")));
         String ttl = str(model, "ttl");
         if (ttl != null) builder.ttl(ttl);
         builder.count(parseRange(mapOf(model.get("count"))));
@@ -358,9 +378,11 @@ public class DrefDomain {
         }
         DomainFieldType macro = null;
         ReferencedKey referenced = null;
+        String referenceModelName = null;
         FieldType type = FieldType.fromLabelOrNull(typeLabel);
         if (type == null && typeLabel.startsWith(MODEL_REFERENCE_PREFIX)) {
             referenced = referencedKey(modelName + "." + propertyName, typeLabel, fieldTypes, models);
+            referenceModelName = typeLabel.substring(MODEL_REFERENCE_PREFIX.length());
             type = referenced.type();
         } else if (type == null) {
             macro = fieldTypes.get(typeLabel);
@@ -370,11 +392,20 @@ public class DrefDomain {
             }
             type = macro.type();
         }
+        Boolean propSearchable = boolObj(property.get("searchable"));
+        Sensitivity propSensitivity = Sensitivity.fromString(str(property, "sensitivity"));
+        String propUnit = str(property, "unit");
         Property.Builder builder = Property.builder(propertyName, type)
                 .required(bool(property.get("required")))
                 .key(bool(property.get("key")))
                 .list(bool(property.get("list")) || (macro != null && macro.list()))
-                .description(str(property, "description"));
+                .description(str(property, "description"))
+                .referenceModelName(referenceModelName)
+                .relation(parseRelation(mapOf(property.get("relation"))))
+                .searchable(propSearchable != null ? propSearchable : (macro != null ? macro.searchable() : null))
+                .sensitivity(propSensitivity != null ? propSensitivity : (macro != null ? macro.sensitivity() : null))
+                .unit(propUnit != null ? propUnit : (macro != null ? macro.unit() : null))
+                .deprecated(bool(property.get("deprecated")));
         String authorityLabel = str(property, "authority");
         if (authorityLabel != null) {
             builder.authority(ModelAuthority.fromString(authorityLabel));
@@ -520,6 +551,15 @@ public class DrefDomain {
         return builder.build();
     }
 
+    private static PropertyRelation parseRelation(Map<String, Object> map) {
+        if (map == null) return null;
+        return new PropertyRelation(
+                str(map, "as"),
+                str(map, "description"),
+                str(map, "inverse"),
+                str(map, "inverseDescription"));
+    }
+
     private static Range parseRange(Map<String, Object> map) {
         if (map == null) return null;
         return new Range(intOf(map.get("min")), intOf(map.get("max")));
@@ -545,6 +585,10 @@ public class DrefDomain {
 
     private static boolean bool(Object value) {
         return Boolean.TRUE.equals(value);
+    }
+
+    private static Boolean boolObj(Object value) {
+        return value instanceof Boolean b ? b : null;
     }
 
     private static Integer intOf(Object value) {
@@ -577,5 +621,6 @@ public class DrefDomain {
     }
 
     /** Raw {@code defaults.fields} declaration before resolution to a builtin-backed {@link DomainFieldType}. */
-    private record RawFieldType(String typeLabel, boolean list, List<Rule> rules) {}
+    private record RawFieldType(String typeLabel, boolean list, List<Rule> rules,
+                                String description, Boolean searchable, Sensitivity sensitivity, String unit) {}
 }

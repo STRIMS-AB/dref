@@ -1,5 +1,6 @@
 export * from './types.js';
 export * from './validator.js';
+export * from './compatibility.js';
 export * from './mapper.js';
 export * from './composer.js';
 export * from './example.js';

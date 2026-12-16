@@ -40,12 +40,15 @@ import type {
   ComposerModel,
   ComposerRule,
   ComposerTransformStep,
+  DomainDocument,
   DomainDraft,
   DrefFieldType,
   ModelAuthority,
+  PropertyRelation,
+  Sensitivity,
 } from '@dref/validator';
 import { FIELD_TYPES, FORMAT_SUGGESTIONS, MODEL_AUTHORITIES, TRANSFORM_OPTIONS, optionsFor } from './catalog.js';
-import type { RuleOption } from './catalog.js';
+import type { ExtraType, RuleOption } from './catalog.js';
 import type { ComposerLabels } from './labels.js';
 import { fmt } from './labels.js';
 import type { ComposerIssue, HintIndex, IssueIndex } from './issues.js';
@@ -78,6 +81,8 @@ export interface PanelProps {
   hints?: HintIndex;
   /** A domain without models offers the sample domains unless this is false. */
   showSamples?: boolean;
+  /** The host's own types, offered beside the builtins where a type is chosen. */
+  extraTypes?: ExtraType[];
 }
 
 const SCOPE_RE = /^[a-z0-9_-]+$/;
@@ -104,14 +109,15 @@ export function isModelReferenceType(type: string): boolean {
 export function resolveBase(
   type: string,
   fields: Record<string, DrefFieldType>,
-  models?: { name: string; properties: { name: string; type: string; key?: boolean }[] }[]
+  models?: { name: string; properties: { name: string; type: string; key?: boolean }[] }[],
+  extraTypes?: ExtraType[]
 ): { base: string; list: boolean } {
   // A model reference validates as its target model's key field type.
   if (isModelReferenceType(type)) {
     const targetName = type.slice(MODEL_REFERENCE_PREFIX.length);
     const target = models?.find((m) => m.name === targetName);
     const key = target?.properties.find((p) => p.key) ?? target?.properties[0];
-    if (key?.type) return resolveBase(key.type, fields, models);
+    if (key?.type) return resolveBase(key.type, fields, models, extraTypes);
     return { base: 'String', list: false };
   }
   let current = type;
@@ -119,11 +125,28 @@ export function resolveBase(
   for (let i = 0; i < 16; i++) {
     if (FIELD_TYPES.includes(current)) return { base: current, list };
     const def = fields[current];
-    if (!def) return { base: current, list };
+    if (!def) {
+      // A type of the host's stands for its builtin; a field type of that name is the domain's
+      const extra = extraTypes?.find((t) => t.name === current);
+      if (!extra) return { base: current, list };
+      current = extra.type ?? 'String';
+      continue;
+    }
     list = list || !!def.list;
     current = def.type;
   }
   return { base: current, list };
+}
+
+/**
+ * The document with the host's own types declared as field types, for checking alone: the
+ * document that is saved declares none of them. A name the domain declares itself stays its own.
+ */
+export function withExtraTypes(doc: DomainDocument, extraTypes?: ExtraType[]): DomainDocument {
+  if (!extraTypes || extraTypes.length === 0) return doc;
+  const fields: Record<string, DrefFieldType> = {};
+  for (const t of extraTypes) fields[t.name] = { type: t.type ?? 'String' };
+  return { ...doc, defaults: { ...doc.defaults, fields: { ...fields, ...doc.defaults?.fields } } };
 }
 
 /**
@@ -136,7 +159,7 @@ function ruleSentence(labels: ComposerLabels, type: string, param?: unknown): st
 }
 
 /** What a type holds, in a sentence: a builtin, a field type with what it comes down to, a reference with the model it points to. */
-function typeSentence(draft: DomainDraft, labels: ComposerLabels, type: string): string | undefined {
+function typeSentence(draft: DomainDraft, labels: ComposerLabels, type: string, extraTypes?: ExtraType[]): string | undefined {
   switch (type) {
     case 'String': return labels.typeString;
     case 'Number': return labels.typeNumber;
@@ -149,8 +172,8 @@ function typeSentence(draft: DomainDraft, labels: ComposerLabels, type: string):
   }
   if (type.startsWith(MODEL_REFERENCE_PREFIX)) return fmt(labels.typeReference, { name: type.slice(MODEL_REFERENCE_PREFIX.length) });
   const def = draft.fields[type];
-  if (!def) return undefined;
-  const { base, list } = resolveBase(def.type, draft.fields);
+  if (!def) return extraTypes?.find((t) => t.name === type)?.description;
+  const { base, list } = resolveBase(def.type, draft.fields, undefined, extraTypes);
   const rules = (def.rules ?? []).map((r) => r.type);
   return fmt(labels.typeFieldType, { base: `${base}${list || def.list ? ' list' : ''}`, rules: rules.length ? rules.join(', ') : labels.noRules.toLowerCase() });
 }
@@ -161,14 +184,16 @@ function authoritySentence(labels: ComposerLabels, authority?: string): string |
     : authority === 'external' ? labels.authorityExternal : undefined;
 }
 
-function typeOptions(draft: DomainDraft, labels: ComposerLabels, exclude?: string) {
+function typeOptions(draft: DomainDraft, labels: ComposerLabels, exclude?: string, extraTypes?: ExtraType[]) {
   const custom = Object.keys(draft.fields).filter((n) => n !== exclude);
+  const extra = (extraTypes ?? []).filter((t) => !(t.name in draft.fields));
   const modelRefs = draft.models
     .map((m) => m.name)
     .filter((n): n is string => !!n && n !== exclude);
-  const said = (value: string) => typeSentence(draft, labels, value);
+  const said = (value: string) => typeSentence(draft, labels, value, extraTypes);
   return [
-    ...FIELD_TYPES.map((t) => ({ value: t, label: t, group: custom.length || modelRefs.length ? 'Builtin' : undefined, title: said(t) })),
+    ...FIELD_TYPES.map((t) => ({ value: t, label: t, group: custom.length || modelRefs.length || extra.length ? 'Builtin' : undefined, title: said(t) })),
+    ...extra.map((t) => ({ value: t.name, label: t.name, group: labels.extraTypes, title: said(t.name) })),
     ...custom.map((t) => ({ value: t, label: t, group: labels.fieldTypes, title: said(t) })),
     ...modelRefs.map((n) => ({ value: `${MODEL_REFERENCE_PREFIX}${n}`, label: `${MODEL_REFERENCE_PREFIX}${n}`, group: labels.modelReferences, title: said(`${MODEL_REFERENCE_PREFIX}${n}`) })),
   ];
@@ -380,7 +405,7 @@ export function RulesEditor({
 // Domain panel (name, version, description, formats, field types)
 // ---------------------------------------------------------------------------
 
-export function DomainPanel({ draft, apply, editable, labels: L, issues, select, ruleOptions, showFormats = true, hints, showSamples = true, mode }: PanelProps) {
+export function DomainPanel({ draft, apply, editable, labels: L, issues, select, ruleOptions, showFormats = true, hints, showSamples = true, mode, extraTypes }: PanelProps) {
   const fieldNames = Object.keys(draft.fields);
   const renameFieldType = (from: string, to: string) => {
     const next: Record<string, DrefFieldType> = {};
@@ -508,9 +533,9 @@ export function DomainPanel({ draft, apply, editable, labels: L, issues, select,
         {fieldNames.length === 0 && <div className="dc-empty">{L.none}</div>}
         {fieldNames.map((name) => {
           const def = draft.fields[name];
-          const { base, list } = resolveBase(def.type, draft.fields);
+          const { base, list } = resolveBase(def.type, draft.fields, undefined, extraTypes);
           const opts = ruleOptions?.(base, list || !!def.list) ?? optionsFor(base, list || !!def.list);
-          const bad = !IDENT_RE.test(name) || FIELD_TYPES.includes(name);
+          const bad = !IDENT_RE.test(name) || FIELD_TYPES.includes(name) || !!extraTypes?.some((t) => t.name === name);
           return (
             <div className="dc-card" key={name}>
               <div className="dc-card-body">
@@ -532,13 +557,45 @@ export function DomainPanel({ draft, apply, editable, labels: L, issues, select,
                     )}
                   </Field>
                   <Field label={L.baseType}>
-                    <Select editable={editable} mono value={def.type} options={typeOptions(draft, L, name)} onChange={(v) => apply(setFieldType(draft, name, { ...def, type: v }))} />
+                    <Select editable={editable} mono value={def.type} options={typeOptions(draft, L, name, extraTypes)} onChange={(v) => apply(setFieldType(draft, name, { ...def, type: v }))} />
                   </Field>
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 30 }}>
                     <Check editable={editable} checked={!!def.list} label={L.list} onChange={(v) => apply(setFieldType(draft, name, { ...def, list: v || undefined }))} />
                     <span style={{ flex: 1 }} />
                     {editable && <ConfirmButton icon label={L.remove} confirmLabel={L.confirmRemove} onConfirm={() => apply(removeFieldType(draft, name))} />}
                   </div>
+                </div>
+                <div className="dc-grid dc-grid-detail">
+                  <Field label={L.description}>
+                    <Text editable={editable} value={def.description} onChange={(v) => apply(setFieldType(draft, name, { ...def, description: v || undefined }))} />
+                  </Field>
+                  <Field label={L.searchable}>
+                    <Select
+                      editable={editable}
+                      small
+                      value={def.searchable === undefined ? '' : def.searchable ? 'true' : 'false'}
+                      options={[{ value: '', label: L.searchableDefault }, { value: 'true', label: L.yes }, { value: 'false', label: L.no }]}
+                      onChange={(v) => apply(setFieldType(draft, name, { ...def, searchable: v === '' ? undefined : v === 'true' }))}
+                    />
+                  </Field>
+                  <Field label={L.sensitivity}>
+                    <Select
+                      editable={editable}
+                      small
+                      value={def.sensitivity ?? ''}
+                      options={[
+                        { value: '', label: '' },
+                        { value: 'public', label: L.sensitivityPublic },
+                        { value: 'internal', label: L.sensitivityInternal },
+                        { value: 'personal', label: L.sensitivityPersonal },
+                        { value: 'secret', label: L.sensitivitySecret },
+                      ]}
+                      onChange={(v) => apply(setFieldType(draft, name, { ...def, sensitivity: (v || undefined) as Sensitivity | undefined }))}
+                    />
+                  </Field>
+                  <Field label={L.unit}>
+                    <Text editable={editable} mono value={def.unit ?? ''} placeholder="EUR" onChange={(v) => apply(setFieldType(draft, name, { ...def, unit: v.trim() || undefined }))} />
+                  </Field>
                 </div>
                 <Field label={L.rules}>
                   <RulesEditor
@@ -785,6 +842,12 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
           <span className="dc-value dc-mono">{model.count ? `${model.count.min ?? 0} – ${model.count.max ?? '∞'}` : '—'}</span>
         )}
       </Field>
+      <Field label={L.display} hint={editable ? L.displayHint : undefined}>
+        <Text editable={editable} mono value={model.display ?? ''} placeholder="{name}" onChange={(v) => apply(updateModel(draft, index, { display: v || undefined }))} />
+      </Field>
+      <div style={{ display: 'flex', alignItems: 'center', minHeight: 30, paddingTop: editable ? 18 : 0 }}>
+        <Check editable={editable} checked={!!model.deprecated} label={L.deprecated} onChange={(v) => apply(updateModel(draft, index, { deprecated: v || undefined }))} />
+      </div>
       <Field label={L.description} grow>
         <Text editable={editable} multiline value={model.description} onChange={(v) => apply(updateModel(draft, index, { description: v || undefined }))} />
       </Field>
@@ -808,7 +871,7 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
         {settings}
         <PropertiesTable {...props} model={model} open={open} setOpen={setOpen} focusRow={focusRow} setFocusRow={setFocusRow} propIssues={propIssues} />
         <MappingsSection {...props} model={model} />
-        <TrySection draft={draft} model={model} labels={L} />
+        <TrySection draft={draft} model={model} labels={L} extraTypes={props.extraTypes} />
       </>
     );
   }
@@ -840,7 +903,7 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
         <MappingsSection {...props} model={model} />
       </div>
       <div className="dc-subview" role="tabpanel" id={`${tabsId}-try`} aria-labelledby={`${tabsId}-try-tab`} hidden={view !== 'try'}>
-        {view === 'try' && <TrySection draft={draft} model={model} labels={L} />}
+        {view === 'try' && <TrySection draft={draft} model={model} labels={L} extraTypes={props.extraTypes} />}
       </div>
       <div className="dc-subview dc-section" role="tabpanel" id={`${tabsId}-settings`} aria-labelledby={`${tabsId}-settings-tab`} hidden={view !== 'settings'}>
         <SectionHead title={L.settings} hint={L.modelSettingsHint} />
@@ -861,17 +924,17 @@ type TryIssue = { severity: 'error' | 'warning'; field?: string; message: string
  * reader changes to see what the model refuses. Nothing here changes the domain. The
  * example follows the model as it is edited, until the reader types in it.
  */
-function TrySection({ draft, model, labels: L }: { draft: DomainDraft; model: ComposerModel; labels: ComposerLabels }) {
+function TrySection({ draft, model, labels: L, extraTypes }: { draft: DomainDraft; model: ComposerModel; labels: ComposerLabels; extraTypes?: ExtraType[] }) {
   const made = useMemo(() => {
     try {
-      const doc = toDocument(draft);
+      const doc = withExtraTypes(toDocument(draft), extraTypes);
       const resolved = resolveModels(doc).find((m) => m.name === model.name);
       if (!resolved) return { error: fmt(L.tryUnavailable, { message: model.name }) };
       return { resolved, formats: doc.defaults?.formats, example: JSON.stringify(exampleInstance(doc, model.name), null, 2) };
     } catch (e) {
       return { error: fmt(L.tryUnavailable, { message: e instanceof Error ? e.message : String(e) }) };
     }
-  }, [draft, model.name, L]);
+  }, [draft, model.name, L, extraTypes]);
 
   const [text, setText] = useState(made.example ?? '');
   const [touched, setTouched] = useState(false);
@@ -982,6 +1045,7 @@ function PropertiesTable({
   setFocusRow,
   propIssues,
   ruleOptions,
+  extraTypes,
 }: PanelProps & {
   index: number;
   model: ComposerModel;
@@ -1005,7 +1069,7 @@ function PropertiesTable({
     apply(moveProperty(draft, index, from, to));
     if (open !== null) setOpen(movedIndex(open, from, to));
   });
-  const types = typeOptions(draft, L);
+  const types = typeOptions(draft, L, undefined, extraTypes);
   const cols = editable ? 8 : 6;
 
   return (
@@ -1036,7 +1100,7 @@ function PropertiesTable({
               {props.map((p, i) => {
                 const isOpen = open === i;
                 const errs = propIssues(p.name).filter((x) => x.severity === 'error');
-                const { base, list } = resolveBase(p.type, draft.fields, draft.models);
+                const { base, list } = resolveBase(p.type, draft.fields, draft.models, extraTypes);
                 const opts = ruleOptions?.(base, p.list || list) ?? optionsFor(base, p.list || list);
                 const siblings = props.filter((_, k) => k !== i).map((s) => s.name).filter(Boolean);
                 const rTitle = ruleTitle(p.rules, L);
@@ -1123,7 +1187,66 @@ function PropertiesTable({
                                   onChange={(v) => set(i, { authority: (v || undefined) as ModelAuthority | undefined })}
                                 />
                               </Field>
+                              <Field label={L.searchable}>
+                                <Select
+                                  editable={editable}
+                                  small
+                                  value={p.searchable === undefined ? '' : p.searchable ? 'true' : 'false'}
+                                  options={[{ value: '', label: L.searchableDefault }, { value: 'true', label: L.yes }, { value: 'false', label: L.no }]}
+                                  onChange={(v) => set(i, { searchable: v === '' ? undefined : v === 'true' })}
+                                />
+                              </Field>
+                              <Field label={L.sensitivity}>
+                                <Select
+                                  editable={editable}
+                                  small
+                                  value={p.sensitivity ?? ''}
+                                  options={[
+                                    { value: '', label: '' },
+                                    { value: 'public', label: L.sensitivityPublic },
+                                    { value: 'internal', label: L.sensitivityInternal },
+                                    { value: 'personal', label: L.sensitivityPersonal },
+                                    { value: 'secret', label: L.sensitivitySecret },
+                                  ]}
+                                  onChange={(v) => set(i, { sensitivity: (v || undefined) as Sensitivity | undefined })}
+                                />
+                              </Field>
+                              <Field label={L.unit}>
+                                <Text editable={editable} mono value={p.unit ?? ''} placeholder="EUR" onChange={(v) => set(i, { unit: v.trim() || undefined })} />
+                              </Field>
+                              <div style={{ display: 'flex', alignItems: 'center', minHeight: 30, paddingTop: 18 }}>
+                                <Check editable={editable} checked={!!p.deprecated} label={L.deprecated} onChange={(v) => set(i, { deprecated: v || undefined })} />
+                              </div>
                             </div>
+                            {p.type.startsWith('#') && (() => {
+                              const patchRel = (patch: Partial<PropertyRelation>) => {
+                                const next: PropertyRelation = { ...(p.relation ?? {}), ...patch };
+                                const cleaned: PropertyRelation = {};
+                                if (next.as?.trim()) cleaned.as = next.as;
+                                if (next.description?.trim()) cleaned.description = next.description;
+                                if (next.inverse?.trim()) cleaned.inverse = next.inverse;
+                                if (next.inverseDescription?.trim()) cleaned.inverseDescription = next.inverseDescription;
+                                set(i, { relation: Object.keys(cleaned).length ? cleaned : undefined });
+                              };
+                              return (
+                                <Field label={L.relation}>
+                                  <div className="dc-grid dc-grid-detail">
+                                    <Field label={L.relationAs}>
+                                      <Text editable={editable} mono value={p.relation?.as ?? ''} onChange={(v) => patchRel({ as: v })} />
+                                    </Field>
+                                    <Field label={L.relationDescription}>
+                                      <Text editable={editable} value={p.relation?.description ?? ''} onChange={(v) => patchRel({ description: v })} />
+                                    </Field>
+                                    <Field label={L.relationInverse}>
+                                      <Text editable={editable} mono value={p.relation?.inverse ?? ''} onChange={(v) => patchRel({ inverse: v })} />
+                                    </Field>
+                                    <Field label={L.relationInverseDescription}>
+                                      <Text editable={editable} value={p.relation?.inverseDescription ?? ''} onChange={(v) => patchRel({ inverseDescription: v })} />
+                                    </Field>
+                                  </div>
+                                </Field>
+                              );
+                            })()}
                             <Field label={L.rules} hint={editable && opts.some((o) => o.ref) ? L.fieldRefHint : undefined}>
                               <RulesEditor
                                 rules={p.rules}

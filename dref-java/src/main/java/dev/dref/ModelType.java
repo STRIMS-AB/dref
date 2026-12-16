@@ -2,6 +2,7 @@ package dev.dref;
 
 public enum ModelType {
     ENTITY("entity"),
+    EVENT("event"),
     VALUE("value"),
     CONFIGURATION("configuration");
 

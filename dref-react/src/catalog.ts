@@ -72,6 +72,20 @@ export const LIST_OPTIONS: RuleOption[] = [
 
 export const FIELD_TYPES: string[] = ['String', 'Number', 'Integer', 'Boolean', 'Date', 'DateTime', 'Time'];
 
+/**
+ * A type a host gives every domain on top of the builtins: a name its own programs read for
+ * what it means (a file, a person), checked as the builtin it names. The composer offers it
+ * where a type is chosen and treats it as known; it is no part of the document, which
+ * declares nothing for it under `defaults.fields`.
+ */
+export interface ExtraType {
+  name: string;
+  /** The builtin it is checked as; `String` when left out. */
+  type?: string;
+  /** What it holds, in a sentence: said where the type is chosen. */
+  description?: string;
+}
+
 export const MODEL_AUTHORITIES: string[] = ['client', 'internal', 'external'];
 
 /** Suggested values for `defaults.formats`. */

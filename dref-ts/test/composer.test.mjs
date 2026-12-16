@@ -53,6 +53,7 @@ test('composer: toDocument emits canonical shape with internal values omitted', 
     rules: [{ type: 'startsWith', param: 'pi_' }],
   });
   d = addProperty(d, 0, { name: 'amount', type: 'Number', list: true });
+  d = addProperty(d, 0, { name: 'status', type: 'String' });
   d = addRule(d, 0, 1, { type: 'immutable' });
   d = addMapping(d, 0, { name: 'Stripe PaymentIntent', provider: 'Stripe' });
   d = addMappingField(d, 0, 0, { from: 'status' });
@@ -183,7 +184,7 @@ test('composer: fromDocument round-trips a valid domain near-losslessly', () => 
         mapsFrom: [
           {
             name: 'Legacy User',
-            fields: ['legacy_id', { from: 'full_name', to: 'name', transform: [{ type: 'trim' }], from2: undefined }],
+            fields: ['id', { from: 'full_name', to: 'email', transform: [{ type: 'trim' }], from2: undefined }],
           },
         ],
         properties: [
@@ -196,7 +197,7 @@ test('composer: fromDocument round-trips a valid domain near-losslessly', () => 
   };
   const draft = fromDocument(doc);
   assert.equal(draft.name, 'Identity');
-  assert.equal(draft.models[0].mapsFrom[0].fields[0].from, 'legacy_id');
+  assert.equal(draft.models[0].mapsFrom[0].fields[0].from, 'id');
   assert.deepEqual(draft.models[0].mapsFrom[0].fields[1].transform, [{ type: 'trim' }]);
   assert.deepEqual(draft.models[0].properties.map((p) => p.name), ['id', 'email', 'roles']);
 

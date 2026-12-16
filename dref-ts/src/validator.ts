@@ -7,6 +7,7 @@ import {
   Formats,
   ModelAuthority,
   ModelType,
+  Sensitivity,
   ValidationError,
   ValidationResult
 } from './types.js';
@@ -23,6 +24,98 @@ export function errorIssue(field: string, code: string, message: string): Valida
 const MODEL_NAME_REGEX = /^[A-Z][a-zA-Z0-9_]*$/;
 const SCOPE_NAME_REGEX = /^[a-z0-9_-]+$/;
 const FIELD_TYPE_NAME_REGEX = /^[a-zA-Z][a-zA-Z0-9_]*$/;
+const TTL_REGEX = /^([1-9][0-9]*)([smhdMy])$/;
+const RELATION_NAME_REGEX = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+const RELATION_KEY_SUFFIX = /(?<=[a-z0-9])_?(?:ID|Id|No|Nr|Num|Number|Code|Key|Ref)(s?)$|_(?:id|no|nr|num|number|code|key|ref)(s?)$/;
+
+const TTL_UNITS: Record<string, number> = {
+  s: 1,
+  m: 60,
+  h: 3600,
+  d: 86400,
+  M: 30 * 86400,
+  y: 365 * 86400
+};
+
+export function isValidTtl(ttl: unknown): ttl is string {
+  return typeof ttl === 'string' && TTL_REGEX.test(ttl.trim());
+}
+
+export function parseTtlSeconds(ttl: string): number {
+  const m = typeof ttl === 'string' ? TTL_REGEX.exec(ttl.trim()) : null;
+  if (!m) {
+    throw new Error(`Invalid ttl '${ttl}': expected positive integer + unit (s, m, h, d, M, y).`);
+  }
+  return Number(m[1]) * TTL_UNITS[m[2]];
+}
+
+export function isValidRelationName(name: unknown): name is string {
+  return typeof name === 'string' && name.toLowerCase() !== 'none' && RELATION_NAME_REGEX.test(name);
+}
+
+export function defaultRelationAs(propertyName: string): string | null {
+  if (!propertyName || !propertyName.trim()) return null;
+  const m = RELATION_KEY_SUFFIX.exec(propertyName);
+  if (!m) return null;
+  const base = propertyName.slice(0, m.index);
+  const plural = m[1] ?? m[2] ?? '';
+  const candidate = base + plural;
+  if (candidate.toLowerCase() === propertyName.toLowerCase() || !isValidRelationName(candidate)) return null;
+  return candidate;
+}
+
+export function hasValidDisplaySyntax(display: string | undefined): boolean {
+  if (!display || !display.trim()) return true;
+  let depth = 0;
+  let start = -1;
+  for (let i = 0; i < display.length; i++) {
+    const c = display[i];
+    if (c === '{') {
+      if (depth > 0) return false;
+      depth = 1;
+      start = i + 1;
+    } else if (c === '}') {
+      if (depth === 0 || !display.slice(start, i).trim()) return false;
+      depth = 0;
+    }
+  }
+  return depth === 0;
+}
+
+export function referencedDisplayProperties(display: string | undefined): string[] {
+  if (!display || !display.trim()) return [];
+  const trimmed = display.trim();
+  if (!trimmed.includes('{') && !trimmed.includes('}')) return [trimmed];
+  const out: string[] = [];
+  const re = /\{([^}]+)\}/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(trimmed)) !== null) {
+    out.push(m[1].trim());
+  }
+  return out;
+}
+
+export function formatDisplay(displayOrModel: string | DomainModel | undefined, instance: Record<string, any> | undefined): string | null {
+  const display = typeof displayOrModel === 'string' ? displayOrModel : displayOrModel?.display;
+  if (!display || !display.trim() || !instance) return null;
+  const trimmed = display.trim();
+  if (!trimmed.includes('{')) {
+    const v = instance[trimmed];
+    if (v === undefined || v === null) return null;
+    const s = String(v).trim();
+    return s || null;
+  }
+  let any = false;
+  const out = trimmed.replace(/\{([^}]+)\}/g, (_, k: string) => {
+    const v = instance[k.trim()];
+    const s = v === undefined || v === null ? '' : String(v).trim();
+    if (s) any = true;
+    return s;
+  });
+  if (!any) return null;
+  const collapsed = out.replace(/\s{2,}/g, ' ').trim();
+  return collapsed || null;
+}
 
 /**
  * Prefix that marks a property `type` as a cross-model reference (a foreign
@@ -113,12 +206,27 @@ export function validateModel(model: DomainModel, formats?: Formats): Validation
     });
   }
 
+  if (model.ttl !== undefined && String(model.ttl).trim() !== '' && !isValidTtl(model.ttl)) {
+    errors.push({
+      field: 'ttl',
+      rule: 'pattern',
+      message: "Model ttl must be a positive integer followed by s, m, h, d, M, or y (e.g. '30d', '24h')."
+    });
+  }
+
   if (model.count) {
     if (model.count.min !== undefined && model.count.min < 0) {
       errors.push({
         field: 'count',
         rule: 'greaterThanOrEqual',
         message: 'count.min must be non-negative.'
+      });
+    }
+    if (model.count.max !== undefined && model.count.max < 0) {
+      errors.push({
+        field: 'count',
+        rule: 'range',
+        message: 'count.max must be non-negative.'
       });
     }
 
@@ -148,6 +256,31 @@ export function validateModel(model: DomainModel, formats?: Formats): Validation
     names.add(prop.name);
     if (!typesByName.has(prop.name) && typeof prop.type === 'string') {
       typesByName.set(prop.name, prop.type);
+    }
+
+    if (prop.relation) {
+      if (!isModelReference(prop.type) && !prop.referenceModelName) {
+        errors.push({
+          field: prop.name,
+          rule: 'invalidRelation',
+          message: `Property '${prop.name}' declares a relation but its type is not a '#Model' reference.`
+        });
+      } else {
+        if (prop.relation.as && !isValidRelationName(prop.relation.as.trim())) {
+          errors.push({
+            field: prop.name,
+            rule: 'invalidRelationName',
+            message: `Relation name '${prop.relation.as}' is invalid.`
+          });
+        }
+        if (prop.relation.inverse && !isValidRelationName(prop.relation.inverse.trim())) {
+          errors.push({
+            field: prop.name,
+            rule: 'invalidRelationName',
+            message: `Inverse relation name '${prop.relation.inverse}' is invalid.`
+          });
+        }
+      }
     }
 
     for (const c of getRules(prop)) {
@@ -197,6 +330,39 @@ export function validateModel(model: DomainModel, formats?: Formats): Validation
             message: `Rule '${c.type}' expects a ${expected} parameter, but property '${target}' is a ${targetType}.`
           });
         }
+      }
+    }
+  }
+
+  if (model.display !== undefined && model.display.trim() !== '') {
+    if (!hasValidDisplaySyntax(model.display)) {
+      errors.push({
+        field: 'display',
+        rule: 'pattern',
+        message: `Model display template has unbalanced or empty braces: ${model.display}`
+      });
+    } else {
+      for (const ref of referencedDisplayProperties(model.display)) {
+        if (!names.has(ref)) {
+          errors.push({
+            field: 'display',
+            rule: 'unknownDisplayProperty',
+            message: `Model display references unknown property '${ref}'.`
+          });
+        }
+      }
+    }
+  }
+
+  for (const mapping of model.mapsFrom ?? []) {
+    for (const f of mapping.fields ?? []) {
+      const target = typeof f === 'string' ? f : (f.to && f.to.trim() ? f.to : (typeof f.from === 'string' ? f.from : undefined));
+      if (target && !names.has(target)) {
+        errors.push({
+          field: `mapsFrom.${mapping.name}`,
+          rule: 'unknownMappingTarget',
+          message: `Mapping '${mapping.name}' targets unknown property '${target}' on model '${model.name}'.`
+        });
       }
     }
   }
@@ -378,6 +544,67 @@ export function validateDomain(domain: DomainDocument): ValidationResult {
     }
   }
 
+  // Cross-model relation checks: target key count and case-insensitive name collisions.
+  const modelsByName = new Map<string, DomainModel>();
+  const claimed = new Map<string, Map<string, string>>();
+  for (const model of domain.models ?? []) {
+    if (!model?.name || modelsByName.has(model.name)) continue;
+    modelsByName.set(model.name, model);
+    const set = new Map<string, string>();
+    for (const prop of model.properties ?? []) {
+      if (prop?.name && !set.has(prop.name.toLowerCase())) {
+        set.set(prop.name.toLowerCase(), `property '${prop.name}'`);
+      }
+    }
+    claimed.set(model.name, set);
+  }
+  for (const model of modelsByName.values()) {
+    for (const prop of model.properties ?? []) {
+      if (!prop?.relation || (!isModelReference(prop.type) && !prop.referenceModelName)) continue;
+      const targetName = prop.referenceModelName ?? modelReferenceName(prop.type);
+      const target = modelsByName.get(targetName);
+      if (!target) continue;
+      const asName = prop.relation.as?.trim();
+      const invName = prop.relation.inverse?.trim();
+      if (asName || invName) {
+        const keyCount = (target.properties ?? []).filter((p) => p.key).length;
+        if (keyCount !== 1) {
+          errors.push({
+            field: `${model.name}.${prop.name}`,
+            rule: 'relationTargetKey',
+            message: `Relation target model '${target.name}' must declare exactly one key property (found ${keyCount}).`
+          });
+        }
+      }
+      if (asName && isValidRelationName(asName)) {
+        const ownerSet = claimed.get(model.name)!;
+        const lower = asName.toLowerCase();
+        if (ownerSet.has(lower)) {
+          errors.push({
+            field: `${model.name}.${prop.name}`,
+            rule: 'relationNameCollision',
+            message: `Relation name '${asName}' on '${model.name}' collides with ${ownerSet.get(lower)}.`
+          });
+        } else {
+          ownerSet.set(lower, `relation '${model.name}.${prop.name}.as'`);
+        }
+      }
+      if (invName && isValidRelationName(invName)) {
+        const targetSet = claimed.get(target.name)!;
+        const lower = invName.toLowerCase();
+        if (targetSet.has(lower)) {
+          errors.push({
+            field: `${model.name}.${prop.name}`,
+            rule: 'relationNameCollision',
+            message: `Inverse relation name '${invName}' on '${target.name}' collides with ${targetSet.get(lower)}.`
+          });
+        } else {
+          targetSet.set(lower, `inverse relation from '${model.name}.${prop.name}'`);
+        }
+      }
+    }
+  }
+
   return { isValid: errors.length === 0, errors, warnings };
 }
 
@@ -482,6 +709,10 @@ export interface ResolvedFieldType {
   type: FieldType;
   list: boolean;
   rules: DrefRule[];
+  description?: string;
+  searchable?: boolean;
+  sensitivity?: Sensitivity;
+  unit?: string;
 }
 
 /**
@@ -510,6 +741,9 @@ export function resolveFieldTypes(domain: DomainDocument): Map<string, ResolvedF
     let resolvedType: FieldType;
     let list = !!decl.list;
     let rules: DrefRule[] = [...getRules(decl)];
+    let searchable = decl.searchable;
+    let sensitivity = decl.sensitivity;
+    let unit = decl.unit;
     if (BUILTIN_FIELD_TYPES.has(base)) {
       resolvedType = base as FieldType;
     } else {
@@ -517,9 +751,12 @@ export function resolveFieldTypes(domain: DomainDocument): Map<string, ResolvedF
       resolvedType = baseResolved.type;
       list = list || baseResolved.list;
       rules = [...baseResolved.rules, ...rules];
+      if (searchable === undefined) searchable = baseResolved.searchable;
+      if (sensitivity === undefined) sensitivity = baseResolved.sensitivity;
+      if (unit === undefined) unit = baseResolved.unit;
     }
     visiting.delete(name);
-    const result: ResolvedFieldType = { type: resolvedType, list, rules };
+    const result: ResolvedFieldType = { type: resolvedType, list, rules, description: decl.description, searchable, sensitivity, unit };
     memo.set(name, result);
     return result;
   };
@@ -585,11 +822,12 @@ export function resolveModels(domain: DomainDocument): DomainModel[] {
       const typeLabel = prop.type;
       if (typeLabel == null || BUILTIN_FIELD_TYPES.has(typeLabel)) return { ...prop };
       if (isModelReference(typeLabel)) {
-        const key = keyOf(modelReferenceName(typeLabel), new Set());
-        if (!key) return { ...prop, type: 'String' as FieldType };
+        const refName = modelReferenceName(typeLabel);
+        const key = keyOf(refName, new Set());
+        if (!key) return { ...prop, type: 'String' as FieldType, referenceModelName: refName };
         return key.rules.length
-          ? { ...prop, type: key.type, rules: [...key.rules, ...getRules(prop)] }
-          : { ...prop, type: key.type };
+          ? { ...prop, type: key.type, referenceModelName: refName, rules: [...key.rules, ...getRules(prop)] }
+          : { ...prop, type: key.type, referenceModelName: refName };
       }
       const macro = resolved.get(typeLabel);
       if (!macro) {
@@ -602,6 +840,9 @@ export function resolveModels(domain: DomainDocument): DomainModel[] {
         ...prop,
         type: macro.type,
         list: !!prop.list || macro.list,
+        searchable: prop.searchable !== undefined ? prop.searchable : macro.searchable,
+        sensitivity: prop.sensitivity ?? macro.sensitivity,
+        unit: prop.unit ?? macro.unit,
         rules: mergedRules,
       };
     });
@@ -679,23 +920,45 @@ export function validateInstance(
 export function validateWrite(
   data: Record<string, any>,
   model: DomainModel,
-  writer: ModelAuthority,
+  writer: ModelAuthority | null,
   onInvalid?: (result: ValidationResult) => void,
-  formats?: Formats
+  formats?: Formats,
+  previous?: Record<string, any> | null,
+  requireUnowned = true
 ): ValidationResult {
-  const base = validateInstance(data, model, undefined, formats);
+  const effectiveModel: DomainModel =
+    !requireUnowned && writer
+      ? {
+          ...model,
+          properties: (model.properties || []).map((p) => {
+            const eff = p.authority ?? model.authority ?? 'internal';
+            return p.required && eff !== writer ? { ...p, required: false } : p;
+          })
+        }
+      : model;
+  const base = validateInstance(data, effectiveModel, undefined, formats);
   const errors: ValidationError[] = [...base.errors];
   const warnings: ValidationError[] = [...base.warnings];
 
-  if (data && typeof data === 'object' && writer) {
+  if (data && typeof data === 'object') {
     for (const prop of model.properties || []) {
-      if (data[prop.name] === undefined) continue;
-      const effective = prop.authority ?? model.authority ?? 'internal';
-      if (effective !== writer) {
+      const name = prop.name;
+      const changed = previous ? !valuesEqual(previous[name], data[name]) : data[name] !== undefined;
+      if (writer && changed) {
+        const effective = prop.authority ?? model.authority ?? 'internal';
+        if (effective !== writer) {
+          errors.push({
+            field: name,
+            rule: 'authority',
+            message: `Property '${name}' is ${effective}-authored and cannot be written by '${writer}'.`
+          });
+        }
+      }
+      if (previous && propertyIsImmutable(prop) && changed) {
         errors.push({
-          field: prop.name,
-          rule: 'authority',
-          message: `Property '${prop.name}' is ${effective}-authored and cannot be written by '${writer}'.`
+          field: name,
+          rule: 'immutable',
+          message: `Property '${name}' is immutable and cannot be modified.`
         });
       }
     }
@@ -706,6 +969,22 @@ export function validateWrite(
     onInvalid(result);
   }
   return result;
+}
+
+function valuesEqual(a: unknown, b: unknown): boolean {
+  const na = a === undefined ? null : a;
+  const nb = b === undefined ? null : b;
+  if (na === nb) return true;
+  if (na === null || nb === null) return false;
+  if (Array.isArray(na) && Array.isArray(nb)) {
+    return na.length === nb.length && na.every((v, i) => valuesEqual(v, nb[i]));
+  }
+  if (typeof na === 'object' && typeof nb === 'object') {
+    const ka = Object.keys(na as Record<string, unknown>);
+    const kb = Object.keys(nb as Record<string, unknown>);
+    return ka.length === kb.length && ka.every((k) => k in (nb as Record<string, unknown>) && valuesEqual((na as any)[k], (nb as any)[k]));
+  }
+  return false;
 }
 
 /**
@@ -1511,7 +1790,7 @@ export function modelHasCountRange(model: DomainModel): boolean {
  * A property is immutable when it declares the `immutable` rule.
  */
 export function propertyIsImmutable(property: DrefProperty): boolean {
-  return (property.rules || []).some(c => c.type === 'immutable');
+  return !!property.immutable || (property.rules || []).some(c => c.type === 'immutable');
 }
 
 /**
@@ -1533,7 +1812,8 @@ export function modelIsMutable(model: DomainModel): boolean {
  * least one key property.
  */
 export function classifyModel(model: DomainModel): ModelType {
-  if (modelHasCountRange(model)) return 'configuration';
-  if (modelIsImmutable(model)) return 'value';
+  const hasKey = (model.properties || []).some(p => !!p.key);
+  if (modelHasCountRange(model) && (!hasKey || model.count?.max === 1)) return 'configuration';
+  if (modelIsImmutable(model)) return hasKey ? 'event' : 'value';
   return 'entity';
 }

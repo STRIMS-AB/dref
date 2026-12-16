@@ -16,9 +16,18 @@ import java.util.List;
 public record DomainFieldType(
     FieldType type,
     boolean list,
-    List<Rule> rules
+    List<Rule> rules,
+    String description,
+    Boolean searchable,
+    Sensitivity sensitivity,
+    String unit
 ) {
     public DomainFieldType {
         if (rules == null) rules = List.of();
+        rules = List.copyOf(rules);
+    }
+
+    public DomainFieldType(FieldType type, boolean list, List<Rule> rules) {
+        this(type, list, rules, null, null, null, null);
     }
 }

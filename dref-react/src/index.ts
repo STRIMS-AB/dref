@@ -36,7 +36,7 @@ export {
   FORMAT_SUGGESTIONS,
   optionsFor,
 } from './catalog.js';
-export type { RuleOption, ParamKind, TransformOption } from './catalog.js';
+export type { RuleOption, ParamKind, TransformOption, ExtraType } from './catalog.js';
 export type {
   DomainDraft,
   DomainDocument,

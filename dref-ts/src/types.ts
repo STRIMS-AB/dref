@@ -1,5 +1,23 @@
-export type ModelType = 'configuration' | 'entity' | 'value';
+export type ModelType = 'configuration' | 'entity' | 'event' | 'value';
 export type ModelAuthority = 'client' | 'internal' | 'external';
+export type Sensitivity = 'public' | 'internal' | 'personal' | 'secret';
+
+export interface PropertyRelation {
+  as?: string;
+  description?: string;
+  inverse?: string;
+  inverseDescription?: string;
+}
+
+export type CompatibilitySeverity = 'BREAKING' | 'NON_BREAKING';
+
+export interface CompatibilityChange {
+  severity: CompatibilitySeverity;
+  model: string;
+  property?: string;
+  code: string;
+  message: string;
+}
 
 export type FieldType =
   | 'String'
@@ -115,6 +133,10 @@ export interface DrefFieldType {
   type: FieldType | string;
   list?: boolean;
   rules?: DrefRule[];
+  description?: string;
+  searchable?: boolean;
+  sensitivity?: Sensitivity;
+  unit?: string;
 }
 
 export interface DrefProperty {
@@ -137,6 +159,15 @@ export interface DrefProperty {
    */
   authority?: ModelAuthority;
   description?: string;
+  /** Optional navigation metadata; only valid when `type` is a `#Model` reference. */
+  relation?: PropertyRelation;
+  /** Original referenced model name populated by `resolveModels` when `type` was `#Model`. */
+  referenceModelName?: string;
+  searchable?: boolean;
+  sensitivity?: Sensitivity;
+  unit?: string;
+  deprecated?: boolean;
+  immutable?: boolean;
   rules?: DrefRule[];
 }
 
@@ -152,6 +183,9 @@ export interface DomainModel {
   name: string;
   /** What the model is, for the people who read the domain. */
   description?: string;
+  /** Instance label: property name (`"ProductName"`) or template (`"{firstName} {lastName}"`). */
+  display?: string;
+  deprecated?: boolean;
   /**
    * Optional reference to one of the domain's scopes by name. Not mandatory —
    * a model without a scope lives directly in the domain.

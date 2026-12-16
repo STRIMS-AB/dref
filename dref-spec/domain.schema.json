@@ -67,6 +67,22 @@
               "list": {
                 "type": "boolean"
               },
+              "description": {
+                "type": "string",
+                "description": "What this domain field type represents."
+              },
+              "searchable": {
+                "type": "boolean",
+                "description": "Default search-indexing hint inherited by properties of this type."
+              },
+              "sensitivity": {
+                "$ref": "#/definitions/sensitivity",
+                "description": "Default data sensitivity inherited by properties of this type."
+              },
+              "unit": {
+                "type": "string",
+                "description": "Default unit or currency code (e.g. 'EUR', 'kg', 'ms') inherited by properties of this type."
+              },
               "rules": {
                 "type": "array",
                 "items": {
@@ -112,6 +128,14 @@
           "description": {
             "type": "string",
             "description": "What the model is, for the people who read the domain."
+          },
+          "display": {
+            "type": "string",
+            "description": "Human-readable label for an instance: a property name (e.g. 'name') or a template with '{property}' tokens (e.g. '{firstName} {lastName}')."
+          },
+          "deprecated": {
+            "type": "boolean",
+            "description": "Whether this model is deprecated and superseded during non-breaking evolution."
           },
           "scope": {
             "type": "string",
@@ -290,6 +314,25 @@
                 "description": {
                   "type": "string"
                 },
+                "searchable": {
+                  "type": "boolean",
+                  "description": "Whether this property should be indexed for text search. Defaults to true for non-secret String properties (and field types whose base is String), false otherwise."
+                },
+                "sensitivity": {
+                  "$ref": "#/definitions/sensitivity"
+                },
+                "unit": {
+                  "type": "string",
+                  "description": "Unit or currency code for values of this property (e.g. 'EUR', 'kg', 'ms', '%')."
+                },
+                "deprecated": {
+                  "type": "boolean",
+                  "description": "Whether this property is deprecated."
+                },
+                "relation": {
+                  "$ref": "#/definitions/relation",
+                  "description": "Optional navigation metadata for a '#Model' reference property (only permitted when 'type' begins with '#')."
+                },
                 "rules": {
                   "type": "array",
                   "items": {
@@ -304,6 +347,38 @@
     }
   },
   "definitions": {
+    "sensitivity": {
+      "type": "string",
+      "enum": ["public", "internal", "personal", "secret"],
+      "description": "Data sensitivity classification. Defaults to 'internal'. 'personal' marks personal data (e.g. GDPR/PII); 'secret' marks values that must never be indexed or exposed via exploration APIs."
+    },
+    "relation": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Navigation and semantic metadata for a '#Model' reference property. Cardinality is derived from the property's 'list' flag (one vs. many).",
+      "properties": {
+        "as": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+          "not": { "enum": ["none", "NONE", "None"] },
+          "description": "Forward navigation field name on the owning model (e.g. 'customer' for 'customerId')."
+        },
+        "description": {
+          "type": "string",
+          "description": "What the forward link means."
+        },
+        "inverse": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+          "not": { "enum": ["none", "NONE", "None"] },
+          "description": "Reverse navigation field name on the referenced model (e.g. 'orders' on Customer)."
+        },
+        "inverseDescription": {
+          "type": "string",
+          "description": "What the reverse link means."
+        }
+      }
+    },
     "rule": {
       "type": "object",
       "required": ["type"],
@@ -314,6 +389,10 @@
         },
         "param": {
           "description": "The rule's parameter. A string of the form '$fieldName' is a cross-field reference resolved against the named sibling property's value during instance validation (skipped when that sibling is unset); see the specification's parameterReferences."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional human-readable explanation of this rule."
         },
         "severity": {
           "type": "string",

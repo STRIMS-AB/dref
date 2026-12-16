@@ -1,6 +1,6 @@
 {
   "$schema": "https://dref.dev/schemas/v1/specification.json",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "title": "DRef Specification",
   "description": "Universal domain definition, validation, and mapping specification",
   "domain": {

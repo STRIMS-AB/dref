@@ -88,6 +88,8 @@ export interface ComposerLabels {
   addFieldType: string;
   baseType: string;
   modelReferences: string;
+  /** The group of the host's own types (`extraTypes`) where a type is chosen. */
+  extraTypes: string;
   modelReferenceHint: string;
   // Scope panel
   scope: string;
@@ -129,6 +131,24 @@ export interface ComposerLabels {
   ttlHint: string;
   count: string;
   countHint: string;
+  display: string;
+  displayHint: string;
+  deprecated: string;
+  searchable: string;
+  searchableDefault: string;
+  yes: string;
+  no: string;
+  sensitivity: string;
+  sensitivityPublic: string;
+  sensitivityInternal: string;
+  sensitivityPersonal: string;
+  sensitivitySecret: string;
+  unit: string;
+  relation: string;
+  relationAs: string;
+  relationDescription: string;
+  relationInverse: string;
+  relationInverseDescription: string;
   min: string;
   max: string;
   deleteModel: string;
@@ -276,6 +296,7 @@ export const DEFAULT_LABELS: ComposerLabels = {
   addFieldType: 'New field type',
   baseType: 'Base type',
   modelReferences: 'Model references',
+  extraTypes: 'More types',
   modelReferenceHint: 'Links this property to another model’s key — a cross-model relationship.',
   scope: 'Scope',
   scopeName: 'Scope name',
@@ -305,7 +326,25 @@ export const DEFAULT_LABELS: ComposerLabels = {
   ttl: 'TTL',
   ttlHint: 'Retention, integer + unit (s m h d M y), e.g. 30d',
   count: 'Instance count',
-  countHint: 'Inclusive range; max 1 = configuration model.',
+  countHint: 'Inclusive range; max 1 (or no key) = configuration model.',
+  display: 'Display',
+  displayHint: 'Label property or template, e.g. {firstName} {lastName}',
+  deprecated: 'Deprecated',
+  searchable: 'Searchable',
+  searchableDefault: 'Default',
+  yes: 'Yes',
+  no: 'No',
+  sensitivity: 'Sensitivity',
+  sensitivityPublic: 'public',
+  sensitivityInternal: 'internal',
+  sensitivityPersonal: 'personal',
+  sensitivitySecret: 'secret',
+  unit: 'Unit',
+  relation: 'Relation',
+  relationAs: 'Forward name',
+  relationDescription: 'Forward description',
+  relationInverse: 'Inverse name',
+  relationInverseDescription: 'Inverse description',
   min: 'Min',
   max: 'Max',
   deleteModel: 'Delete model',

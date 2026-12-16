@@ -1,6 +1,6 @@
 {
   "name": "@dref/validator",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Universal DRef Domain Model & Validation Library for TypeScript & UI",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

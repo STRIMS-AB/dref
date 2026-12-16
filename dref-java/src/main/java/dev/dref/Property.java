@@ -16,14 +16,31 @@ public record Property(
     boolean immutable,
     String description,
     List<Rule> rules,
-    ModelAuthority authority
+    ModelAuthority authority,
+    String referenceModelName,
+    PropertyRelation relation,
+    Boolean searchable,
+    Sensitivity sensitivity,
+    String unit,
+    boolean deprecated
 ) {
     public Property {
-        if (rules == null) rules = List.of();
+        rules = rules == null ? List.of() : List.copyOf(rules);
+        if (referenceModelName != null && referenceModelName.isBlank()) {
+            referenceModelName = null;
+        }
     }
 
-    public Property(String name, FieldType type, boolean required, boolean key, boolean list, boolean immutable, String description, List<Rule> rules) {
-        this(name, type, required, key, list, immutable, description, rules, null);
+    public Property(String name, FieldType type, boolean required, boolean key, boolean list,
+                    boolean immutable, String description, List<Rule> rules, ModelAuthority authority) {
+        this(name, type, required, key, list, immutable, description, rules, authority,
+                null, null, null, null, null, false);
+    }
+
+    public Property(String name, FieldType type, boolean required, boolean key, boolean list,
+                    boolean immutable, String description, List<Rule> rules) {
+        this(name, type, required, key, list, immutable, description, rules, null,
+                null, null, null, null, null, false);
     }
 
     public static Builder builder(String name, FieldType type) {
@@ -32,6 +49,26 @@ public record Property(
 
     public boolean isImmutable() {
         return immutable;
+    }
+
+    /** Whether this property originated from a {@code #Model} foreign-key reference. */
+    public boolean isModelReference() {
+        return referenceModelName != null;
+    }
+
+    /** Effective sensitivity, defaulting to {@link Sensitivity#INTERNAL} when unspecified. */
+    public Sensitivity effectiveSensitivity() {
+        return sensitivity != null ? sensitivity : Sensitivity.INTERNAL;
+    }
+
+    /**
+     * Effective searchability: {@code secret} properties are never searchable; otherwise explicit
+     * {@code searchable} wins, defaulting to {@code true} only for non-reference {@link FieldType#STRING}.
+     */
+    public boolean effectiveSearchable() {
+        if (effectiveSensitivity() == Sensitivity.SECRET) return false;
+        if (searchable != null) return searchable;
+        return referenceModelName == null && type == FieldType.STRING;
     }
 
     public static class Builder implements dev.regl.AllRules<Builder> {
@@ -43,6 +80,12 @@ public record Property(
         private boolean immutable = false;
         private String description = null;
         private ModelAuthority authority = null;
+        private String referenceModelName = null;
+        private PropertyRelation relation = null;
+        private Boolean searchable = null;
+        private Sensitivity sensitivity = null;
+        private String unit = null;
+        private boolean deprecated = false;
         private List<Rule> rules = List.of();
 
         public Builder(String name, FieldType type) {
@@ -57,10 +100,16 @@ public record Property(
         public Builder list(boolean list) { this.list = list; return this; }
         public Builder description(String desc) { this.description = desc; return this; }
         public Builder authority(ModelAuthority authority) { this.authority = authority; return this; }
+        public Builder referenceModelName(String referenceModelName) { this.referenceModelName = referenceModelName; return this; }
+        public Builder relation(PropertyRelation relation) { this.relation = relation; return this; }
+        public Builder searchable(Boolean searchable) { this.searchable = searchable; return this; }
+        public Builder sensitivity(Sensitivity sensitivity) { this.sensitivity = sensitivity; return this; }
+        public Builder unit(String unit) { this.unit = unit; return this; }
+        public Builder deprecated(boolean deprecated) { this.deprecated = deprecated; return this; }
         public Builder rules(List<Rule> rules) { this.rules = rules != null ? List.copyOf(rules) : List.of(); return this; }
 
         @Override
-        public Builder addRule(Rule rule) { 
+        public Builder addRule(Rule rule) {
             List<Rule> list = new ArrayList<>(rules);
             list.add(rule);
             this.rules = List.copyOf(list);
@@ -68,7 +117,8 @@ public record Property(
         }
 
         public Property build() {
-            return new Property(name, type, required, key, list, immutable, description, rules, authority);
+            return new Property(name, type, required, key, list, immutable, description, rules, authority,
+                    referenceModelName, relation, searchable, sensitivity, unit, deprecated);
         }
     }
 }

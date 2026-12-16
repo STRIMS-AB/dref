@@ -55,10 +55,49 @@ public class DrefValidator {
             errors.add(new ValidationError("scope", "pattern", null, "Model scope must be a lowercase kebab-case scope identifier (e.g. 'catalog', 'orders')."));
         }
 
+        if (model.ttl() != null && !model.ttl().isBlank() && !DrefDuration.isValid(model.ttl())) {
+            errors.add(new ValidationError("ttl", "pattern", model.ttl(),
+                    "Model ttl must be a positive integer followed by s, m, h, d, M, or y (e.g. '30d', '24h')."));
+        }
+
+        if (model.count() != null && model.count().max() != null && model.count().max() < 0) {
+            errors.add(new ValidationError("count", "range", null,
+                    "Model count.max must be non-negative."));
+        }
+
         Set<String> propertyNames = new HashSet<>();
         for (Property prop : model.properties()) {
             if (!propertyNames.add(prop.name())) {
                 errors.add(new ValidationError(prop.name(), "duplicateProperty", null, "Duplicate property name in model: " + prop.name()));
+            }
+            if (prop.relation() != null) {
+                if (!prop.isModelReference()) {
+                    errors.add(new ValidationError(prop.name(), "invalidRelation", null,
+                            "Property '" + prop.name() + "' declares a relation but its type is not a '#Model' reference."));
+                } else {
+                    if (prop.relation().as() != null && !PropertyRelation.isValidName(prop.relation().as())) {
+                        errors.add(new ValidationError(prop.name(), "invalidRelationName", prop.relation().as(),
+                                "Relation name '" + prop.relation().as() + "' must start with a letter, contain only letters/digits/underscores (max 64), and not be 'none'."));
+                    }
+                    if (prop.relation().inverse() != null && !PropertyRelation.isValidName(prop.relation().inverse())) {
+                        errors.add(new ValidationError(prop.name(), "invalidRelationName", prop.relation().inverse(),
+                                "Inverse relation name '" + prop.relation().inverse() + "' must start with a letter, contain only letters/digits/underscores (max 64), and not be 'none'."));
+                    }
+                }
+            }
+        }
+
+        if (model.display() != null && !model.display().isBlank()) {
+            if (!DrefDisplay.hasValidSyntax(model.display())) {
+                errors.add(new ValidationError("display", "pattern", model.display(),
+                        "Model display template has unbalanced or empty braces: " + model.display()));
+            } else {
+                for (String ref : DrefDisplay.referencedProperties(model.display())) {
+                    if (!propertyNames.contains(ref)) {
+                        errors.add(new ValidationError("display", "unknownDisplayProperty", ref,
+                                "Model display references unknown property '" + ref + "'."));
+                    }
+                }
             }
         }
 
@@ -87,6 +126,13 @@ public class DrefValidator {
 
         for (MappingDefinition mapping : model.mapsFrom()) {
             errors.addAll(validateMappingDefinition(mapping).errors());
+            for (FieldMapping field : mapping.fields()) {
+                String target = field.targetProperty();
+                if (target != null && !propertyNames.contains(target)) {
+                    errors.add(new ValidationError("mapsFrom." + mapping.name(), "unknownMappingTarget", target,
+                            "Mapping '" + mapping.name() + "' targets unknown property '" + target + "' on model '" + model.name() + "'."));
+                }
+            }
         }
 
         return ValidationResult.of(errors);
@@ -225,10 +271,15 @@ public class DrefValidator {
             }
         }
 
+        Map<String, DomainModel> byName = new LinkedHashMap<>();
         Set<String> modelNames = new HashSet<>();
         for (DomainModel model : domain.models()) {
-            if (model.name() != null && !modelNames.add(model.name())) {
-                errors.add(new ValidationError(model.name(), "duplicateModel", null, "Duplicate model name within domain: " + model.name()));
+            if (model.name() != null) {
+                if (!modelNames.add(model.name())) {
+                    errors.add(new ValidationError(model.name(), "duplicateModel", null, "Duplicate model name within domain: " + model.name()));
+                } else {
+                    byName.put(model.name(), model);
+                }
             }
             if (model.scope() != null && !scopeNames.contains(model.scope())) {
                 errors.add(new ValidationError(model.name(), "unknownScope", null, "Model '" + model.name() + "' references unknown scope '" + model.scope() + "'."));
@@ -236,14 +287,57 @@ public class DrefValidator {
             ValidationResult modelResult = validateModel(model, formats);
             errors.addAll(modelResult.errors());
             warnings.addAll(modelResult.warnings());
-            for (MappingDefinition mapping : model.mapsFrom()) {
-                ValidationResult mappingResult = validateMappingDefinition(mapping);
-                errors.addAll(mappingResult.errors());
-                warnings.addAll(mappingResult.warnings());
-            }
         }
 
+        validateDomainRelations(byName, errors);
+
         return ValidationResult.of(errors, warnings);
+    }
+
+    private static void validateDomainRelations(Map<String, DomainModel> byName, List<ValidationError> errors) {
+        Map<String, Map<String, String>> claimed = new LinkedHashMap<>();
+        for (DomainModel m : byName.values()) {
+            Map<String, String> names = new LinkedHashMap<>();
+            for (Property p : m.properties()) {
+                names.putIfAbsent(p.name().toLowerCase(Locale.ROOT), "property '" + p.name() + "'");
+            }
+            claimed.put(m.name(), names);
+        }
+        for (DomainModel m : byName.values()) {
+            for (Property p : m.properties()) {
+                PropertyRelation rel = p.relation();
+                if (rel == null || !p.isModelReference()) continue;
+                DomainModel target = byName.get(p.referenceModelName());
+                if (target == null) {
+                    errors.add(new ValidationError(m.name() + "." + p.name(), "unknownRelationTarget", p.referenceModelName(),
+                            "Property '" + m.name() + "." + p.name() + "' references unknown model '#" + p.referenceModelName() + "'."));
+                    continue;
+                }
+                if (rel.as() != null || rel.inverse() != null) {
+                    long keyCount = target.properties().stream().filter(Property::key).count();
+                    if (keyCount != 1) {
+                        errors.add(new ValidationError(m.name() + "." + p.name(), "relationTargetKey", target.name(),
+                                "Relation target model '" + target.name() + "' must declare exactly one key property (found " + keyCount + ")."));
+                    }
+                }
+                if (rel.as() != null && PropertyRelation.isValidName(rel.as())) {
+                    String lower = rel.as().toLowerCase(Locale.ROOT);
+                    String prev = claimed.get(m.name()).putIfAbsent(lower, "relation '" + m.name() + "." + p.name() + ".as'");
+                    if (prev != null) {
+                        errors.add(new ValidationError(m.name() + "." + p.name(), "relationNameCollision", rel.as(),
+                                "Relation name '" + rel.as() + "' on '" + m.name() + "' collides with " + prev + "."));
+                    }
+                }
+                if (rel.inverse() != null && PropertyRelation.isValidName(rel.inverse())) {
+                    String lower = rel.inverse().toLowerCase(Locale.ROOT);
+                    String prev = claimed.get(target.name()).putIfAbsent(lower, "inverse relation from '" + m.name() + "." + p.name() + "'");
+                    if (prev != null) {
+                        errors.add(new ValidationError(m.name() + "." + p.name(), "relationNameCollision", rel.inverse(),
+                                "Inverse relation name '" + rel.inverse() + "' on '" + target.name() + "' collides with " + prev + "."));
+                    }
+                }
+            }
+        }
     }
 
     private static void checkFormat(String kind, String value, List<ValidationError> errors) {
@@ -339,16 +433,43 @@ public class DrefValidator {
      * unrestricted; a {@code null} writer skips the authority check.
      */
     public static ValidationResult validateWrite(Map<String, Object> data, DomainModel model, ModelAuthority writer) {
+        return validateWrite(data, null, model, null, writer, true);
+    }
+
+    /**
+     * Validates a create or update write with domain formats and optional {@code previous} state.
+     * When {@code previous} is non-null, {@code authority} and {@code immutable} are checked only on
+     * properties added, removed, or whose value differs from {@code previous}.
+     */
+    public static ValidationResult validateWrite(Map<String, Object> data, Map<String, Object> previous,
+                                                 DomainModel model, Formats formats, ModelAuthority writer) {
+        return validateWrite(data, previous, model, formats, writer, true);
+    }
+
+    /**
+     * Validates a create or update write. When {@code requireUnowned} is {@code false} (and
+     * {@code writer} is non-null), {@code required} checks are omitted for properties whose
+     * effective authority differs from {@code writer} (useful for validating gateway request bodies
+     * where an internal handler supplies internal-owned required fields before persisting).
+     */
+    public static ValidationResult validateWrite(Map<String, Object> data, Map<String, Object> previous,
+                                                 DomainModel model, Formats formats, ModelAuthority writer,
+                                                 boolean requireUnowned) {
         if (data == null) {
             return ValidationResult.invalid(List.of(new ValidationError(model.name(), "required", null, "Instance data map cannot be null.")));
         }
-        ValidationResult base = validateInstance(data, model);
-        if (writer == null) {
+        ValidationResult base = validateInstanceInternal(data, model, formats, requireUnowned ? null : writer);
+        if (writer == null && previous == null) {
             return base;
         }
         List<ValidationError> errors = new ArrayList<>(base.errors());
         List<ValidationError> warnings = new ArrayList<>(base.warnings());
-        checkWriteAuthority(data, model, writer, errors);
+        if (writer != null) {
+            checkWriteAuthority(data, previous, model, writer, errors);
+        }
+        if (previous != null) {
+            checkImmutable(data, previous, model, errors);
+        }
         return ValidationResult.of(errors, warnings);
     }
 
@@ -417,21 +538,83 @@ public class DrefValidator {
         throwIfInvalid(validateWrite(instance, model, writer));
     }
 
+    private static ModelAuthority effectiveAuthority(Property property, DomainModel model) {
+        ModelAuthority effective = property.authority() != null ? property.authority() : model.authority();
+        return effective != null ? effective : ModelAuthority.INTERNAL;
+    }
+
     private static void checkWriteAuthority(Map<String, Object> data, DomainModel model, ModelAuthority writer, List<ValidationError> errors) {
+        checkWriteAuthority(data, null, model, writer, errors);
+    }
+
+    private static void checkWriteAuthority(Map<String, Object> data, Map<String, Object> previous,
+                                            DomainModel model, ModelAuthority writer, List<ValidationError> errors) {
         for (Property property : model.properties()) {
-            if (!data.containsKey(property.name())) {
+            String name = property.name();
+            if (previous == null) {
+                if (!data.containsKey(name)) {
+                    continue;
+                }
+            } else if (valuesEqual(previous.get(name), data.get(name))) {
                 continue;
             }
-            ModelAuthority effective = property.authority() != null ? property.authority() : model.authority();
-            if (effective == null) {
-                effective = ModelAuthority.INTERNAL;
-            }
+            ModelAuthority effective = effectiveAuthority(property, model);
             if (effective != writer) {
-                errors.add(new ValidationError(property.name(), "authority",
-                        "Property '" + property.name() + "' is " + effective.getValue()
+                errors.add(new ValidationError(name, "authority",
+                        "Property '" + name + "' is " + effective.getValue()
                                 + "-authored and cannot be written by '" + writer.getValue() + "'."));
             }
         }
+    }
+
+    private static void checkImmutable(Map<String, Object> data, Map<String, Object> previous,
+                                       DomainModel model, List<ValidationError> errors) {
+        for (Property property : model.properties()) {
+            if (!property.isImmutable()) continue;
+            String name = property.name();
+            if (!valuesEqual(previous.get(name), data.get(name))) {
+                errors.add(new ValidationError(name, "immutable",
+                        "Property '" + name + "' is immutable and cannot be modified."));
+            }
+        }
+    }
+
+    static boolean valuesEqual(Object a, Object b) {
+        if (a == b) return true;
+        if (a == null || b == null) return false;
+        if (a instanceof Number na && b instanceof Number nb) {
+            try {
+                java.math.BigDecimal da = toBigDecimal(na);
+                java.math.BigDecimal db = toBigDecimal(nb);
+                return da.compareTo(db) == 0;
+            } catch (NumberFormatException ignored) {
+                return Double.compare(na.doubleValue(), nb.doubleValue()) == 0;
+            }
+        }
+        if (a instanceof List<?> la && b instanceof List<?> lb) {
+            if (la.size() != lb.size()) return false;
+            for (int i = 0; i < la.size(); i++) {
+                if (!valuesEqual(la.get(i), lb.get(i))) return false;
+            }
+            return true;
+        }
+        if (a instanceof Map<?, ?> ma && b instanceof Map<?, ?> mb) {
+            if (ma.size() != mb.size()) return false;
+            for (Map.Entry<?, ?> e : ma.entrySet()) {
+                if (!mb.containsKey(e.getKey()) || !valuesEqual(e.getValue(), mb.get(e.getKey()))) return false;
+            }
+            return true;
+        }
+        return Objects.equals(a, b);
+    }
+
+    private static java.math.BigDecimal toBigDecimal(Number n) {
+        if (n instanceof java.math.BigDecimal bd) return bd;
+        if (n instanceof java.math.BigInteger bi) return new java.math.BigDecimal(bi);
+        if (n instanceof Byte || n instanceof Short || n instanceof Integer || n instanceof Long) {
+            return java.math.BigDecimal.valueOf(n.longValue());
+        }
+        return java.math.BigDecimal.valueOf(n.doubleValue());
     }
 
     /**
@@ -475,22 +658,29 @@ public class DrefValidator {
      * epoch values are allowed for the {@code epoch} and {@code epochMillis} named
      * formats, and a wrong form is reported.
      */
-    private record SchemaKey(DomainModel model, Formats formats) {}
+    private record SchemaKey(DomainModel model, Formats formats, ModelAuthority requiredOnlyFor) {}
     private static final Map<SchemaKey, dev.regl.Schema> SCHEMA_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
 
-    private static dev.regl.Schema getReglSchema(DomainModel model, Formats domainFormats) {
-        return SCHEMA_CACHE.computeIfAbsent(new SchemaKey(model, domainFormats), key -> {
+    private static dev.regl.Schema getReglSchema(DomainModel model, Formats domainFormats, ModelAuthority requiredOnlyFor) {
+        return SCHEMA_CACHE.computeIfAbsent(new SchemaKey(model, domainFormats, requiredOnlyFor), key -> {
             DomainModel m = key.model();
             Formats formats = key.formats();
+            ModelAuthority reqWriter = key.requiredOnlyFor();
             dev.regl.Schema schema = dev.regl.Schema.create();
             for (Property p : m.properties()) {
-                schema = withField(schema, p, reglFieldFor(p, formats));
+                boolean enforceRequired = p.required() && (reqWriter == null || effectiveAuthority(p, m) == reqWriter);
+                schema = withField(schema, p, reglFieldFor(p, formats, enforceRequired), enforceRequired);
             }
             return schema;
         });
     }
 
     public static ValidationResult validateInstance(Map<String, Object> data, DomainModel model, Formats domainFormats) {
+        return validateInstanceInternal(data, model, domainFormats, null);
+    }
+
+    private static ValidationResult validateInstanceInternal(Map<String, Object> data, DomainModel model,
+                                                             Formats domainFormats, ModelAuthority requiredOnlyFor) {
         if (data == null) {
             return ValidationResult.invalid(List.of(new ValidationError(model.name(), "required", null, "Instance data map cannot be null.")));
         }
@@ -499,7 +689,7 @@ public class DrefValidator {
         List<ValidationError> warnings = new ArrayList<>();
 
         // Delegate 100% of field-level rule validation (including cross-field refs, types, and temporal formats) to regl
-        dev.regl.Schema reglSchema = getReglSchema(model, domainFormats);
+        dev.regl.Schema reglSchema = getReglSchema(model, domainFormats, requiredOnlyFor);
         dev.regl.DocumentResult reglResult = reglSchema.validate(data);
         for (dev.regl.DocumentFinding finding : reglResult.errors()) {
             errors.add(new ValidationError(finding.path(), finding.kind().name(), null, finding.message()));
@@ -539,17 +729,25 @@ public class DrefValidator {
     private record Fixed(TargetType type, List<Rule> rules, List<Rule> listRules) {}
 
     /** Adds a property's regl fields to a schema: the value's, or a list's and its elements'. */
-    private static dev.regl.Schema withField(dev.regl.Schema schema, Property p, Fixed fixed) {
+    private static dev.regl.Schema withField(dev.regl.Schema schema, Property p, Fixed fixed, boolean enforceRequired) {
         if (!p.list()) {
             return schema.field(p.name(), dev.regl.Field.of(fixed.type(), fixed.rules()));
         }
         List<Rule> listRules = new ArrayList<>();
-        if (p.required()) {
+        if (enforceRequired) {
             listRules.add(new Rule(RuleType.NOT_NULL));
         }
         listRules.addAll(fixed.listRules());
         return schema.field(p.name() + ".*", dev.regl.Field.of(fixed.type(), fixed.rules()))
                 .field(p.name(), dev.regl.Field.of(TargetType.LIST, listRules));
+    }
+
+    private static dev.regl.Schema withField(dev.regl.Schema schema, Property p, Fixed fixed) {
+        return withField(schema, p, fixed, p.required());
+    }
+
+    private static Fixed reglFieldFor(Property p, Formats formats) {
+        return reglFieldFor(p, formats, p.required());
     }
 
     /**
@@ -562,10 +760,10 @@ public class DrefValidator {
      * this rather than deriving the type separately. They did once, and only one of
      * the two copies got corrected when regl moved the epoch rules to DATETIME.
      */
-    private static Fixed reglFieldFor(Property p, Formats formats) {
+    private static Fixed reglFieldFor(Property p, Formats formats, boolean enforceRequired) {
         List<Rule> rules = new ArrayList<>();
         List<Rule> listRules = new ArrayList<>();
-        if (p.required()) {
+        if (enforceRequired) {
             rules.add(new Rule(RuleType.NOT_NULL, null));
         }
         for (Rule rule : p.rules()) {

@@ -8,8 +8,9 @@ import { DEFAULT_LABELS, fmt, getLabels, resolveLabels } from './labels.js';
 import type { ComposerLabels } from './labels.js';
 import { NO_HINTS, indexHints, indexIssues } from './issues.js';
 import type { ComposerIssue, IssueIndex } from './issues.js';
-import { DomainPanel, EmptyState, ModelPanel, ScopePanel, newModel } from './editors.js';
+import { DomainPanel, EmptyState, ModelPanel, ScopePanel, newModel, withExtraTypes } from './editors.js';
 import type { ComposerMode, RuleOptionsFn, Selection } from './editors.js';
+import type { ExtraType } from './catalog.js';
 import { DragHandle, Icon, TabBar, cx, modelIcon, useReorder } from './ui.js';
 import { moveScope, movedIndex } from './ordering.js';
 
@@ -105,6 +106,8 @@ export type UseComposerStatus = 'valid' | 'invalid' | 'warnings';
 export interface UseDomainComposerOptions {
   initial?: DomainDraft | DomainDocument | null;
   validate?: (doc: DomainDocument) => ValidationResult;
+  /** The host's own types: the document is checked with each declared as a field type. Keep the list's identity stable. */
+  extraTypes?: ExtraType[];
   schemaUrl?: string;
   /** Fired on every user edit (not on initial load or programmatic `load`). */
   onChange?: (draft: DomainDraft, document: DomainDocument) => void;
@@ -136,7 +139,7 @@ export interface DomainComposerState {
 }
 
 export function useDomainComposer(options: UseDomainComposerOptions = {}): DomainComposerState {
-  const { initial, validate, schemaUrl, onChange, historySize = 50 } = options;
+  const { initial, validate, extraTypes, schemaUrl, onChange, historySize = 50 } = options;
   const [draft, setDraft] = useState<DomainDraft>(() => initDraft(initial));
   const initialRef = useRef<DomainDraft>(draft);
   const document = useMemo(() => toDocument(draft, schemaUrl ? { schema: schemaUrl } : undefined), [draft, schemaUrl]);
@@ -148,8 +151,10 @@ export function useDomainComposer(options: UseDomainComposerOptions = {}): Domai
   const historyRef = useRef<DomainDraft[]>([draft]);
   const historyIndexRef = useRef(0);
 
-  const result = useMemo<ValidationResult>(() => (validate ?? validateDocumentOrWarn)(document), [document, validate]);
-  const issues = useMemo(() => indexIssues(document, validate ? (result as never) : undefined), [document, result, validate]);
+  // What is checked: the document, with the host's own types known. What is saved declares none of them
+  const checked = useMemo(() => withExtraTypes(document, extraTypes), [document, extraTypes]);
+  const result = useMemo<ValidationResult>(() => (validate ?? validateDocumentOrWarn)(checked), [checked, validate]);
+  const issues = useMemo(() => indexIssues(checked, validate ? (result as never) : undefined), [checked, result, validate]);
   const status: UseComposerStatus = !result.isValid ? 'invalid' : result.warnings.length > 0 ? 'warnings' : 'valid';
 
   const emit = useCallback(
@@ -304,6 +309,13 @@ export interface DomainComposerProps {
   initialSelection?: Selection;
   /** Custom rule choices per (builtin base) type and list flag. */
   ruleOptions?: RuleOptionsFn;
+  /**
+   * Types the host gives every domain on top of the builtins (a file, a person): each a name
+   * for a builtin, `String` unless it says another. They are offered where a type is chosen,
+   * in a group named by the label `extraTypes`, and checked as known; the document declares
+   * nothing for them. Pass a constant: a new list on every render checks the document again.
+   */
+  extraTypes?: ExtraType[];
   /** Extra toolbar content (host buttons). */
   toolbarExtra?: ReactNode;
 }
@@ -330,14 +342,15 @@ export function DomainComposer(props: DomainComposerProps) {
     defaultTab = 'design',
     initialSelection,
     ruleOptions,
+    extraTypes,
     toolbarExtra,
   locale,
   } = props;
 
   const L = useMemo<ComposerLabels>(() => resolveLabels(labels, locale), [labels, locale]);
-  const composer = useDomainComposer({ initial: value ?? initial, validate, schemaUrl, onChange });
+  const composer = useDomainComposer({ initial: value ?? initial, validate, extraTypes, schemaUrl, onChange });
   const { draft, document, result, status, issues, dirty, apply, load, undo, redo, canUndo, canRedo, reset } = composer;
-  const hints = useMemo(() => (showHints && mode === 'full' ? indexHints(document) : NO_HINTS), [document, showHints, mode]);
+  const hints = useMemo(() => (showHints && mode === 'full' ? indexHints(withExtraTypes(document, extraTypes)) : NO_HINTS), [document, extraTypes, showHints, mode]);
 
   // Controlled reloads: a new `value` object whose content differs from what is shown replaces the draft.
   const lastValue = useRef(value);
@@ -534,18 +547,19 @@ export function DomainComposer(props: DomainComposerProps) {
             }}
             fixed={fixed}
           />
-          <main className={cx('dc-main', fixed && 'dc-scroll')}>
+          {/* A div, not main: the composer sits inside an app's page, which has its one main landmark */}
+          <div className={cx('dc-main', fixed && 'dc-scroll')}>
             {selection.kind === 'domain' && mode === 'full' && (
-              <DomainPanel draft={draft} apply={apply} editable={editable} labels={L} issues={issues} select={select} mode={mode} ruleOptions={ruleOptions} showFormats={showFormats} hints={hints} showSamples={showSamples} />
+              <DomainPanel draft={draft} apply={apply} editable={editable} labels={L} issues={issues} select={select} mode={mode} ruleOptions={ruleOptions} showFormats={showFormats} hints={hints} showSamples={showSamples} extraTypes={extraTypes} />
             )}
             {selection.kind === 'scope' && mode === 'full' && (
               <ScopePanel key={`s${selection.index}`} index={selection.index} draft={draft} apply={apply} editable={editable} labels={L} issues={issues} select={select} mode={mode} />
             )}
             {selection.kind === 'model' && (
-              <ModelPanel key={`m${selection.index}`} index={selection.index} draft={draft} apply={apply} editable={editable} labels={L} issues={issues} select={select} mode={mode} ruleOptions={ruleOptions} issueTarget={issueTarget} hints={hints} />
+              <ModelPanel key={`m${selection.index}`} index={selection.index} draft={draft} apply={apply} editable={editable} labels={L} issues={issues} select={select} mode={mode} ruleOptions={ruleOptions} issueTarget={issueTarget} hints={hints} extraTypes={extraTypes} />
             )}
             {selection.kind !== 'model' && mode === 'mappings' && <EmptyState title={L.mappingsTab} hint={L.selectModel} />}
-          </main>
+          </div>
         </div>
       )}
     </div>

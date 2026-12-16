@@ -1,6 +1,6 @@
 {
   "name": "@dref/react",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "React component for composing DRef domain documents: scopes, models, mappings, and live validation, which can be rendered editable or read-only.",
   "type": "module",
   "main": "dist/index.js",
