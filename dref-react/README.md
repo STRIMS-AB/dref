@@ -1,7 +1,13 @@
 # DRef React domain composer
 
-React components for composing and editing DRef domain documents (package name **`@dref/react`**
-— **not yet published on npm; build from source**).
+React components for composing and editing DRef domain documents, published on npm as
+**`@dref/react`**.
+
+## Installation
+
+```sh
+npm install @dref/react react react-dom
+```
 
 ## Build from source
 

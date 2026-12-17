@@ -1,7 +1,7 @@
 # dref-validator
 
-TypeScript reference implementation of the DRef domain-modeling and validation specification
-(package name **`@dref/validator`** — **not yet published on npm; build from source**).
+TypeScript reference implementation of the DRef domain-modeling and validation specification,
+published on npm as **`@dref/validator`**.
 Lightweight, zero-dependency, built for frontend forms, input validation, and Node services. It
 includes validation, mapping, domain-document composition helpers, compatibility diffing, sample
 domains, and coherence hints.
@@ -13,16 +13,9 @@ below.
 
 ## Installation
 
-`@dref/validator` is not yet published on npm. Clone the repository and build from source:
-
 ```bash
-git clone https://github.com/STRIMS-AB/dref.git
-cd dref/dref-ts
-npm install
-npm run build
+npm install @dref/validator
 ```
-
-Then reference the built directory locally (for example `"@dref/validator": "file:../dref/dref-ts"`).
 
 ## Quickstart
 
@@ -308,9 +301,9 @@ npm test        # node --test test/*.test.mjs
 
 ## Publishing
 
-`@dref/validator` is configured for public npm publishing (`files`, `prepack`, `publishConfig`),
-though not yet published. Bump `version` in `package.json` once `dref-spec` holds the matching
-change set, then publish from `dref-ts`:
+`@dref/validator` is published publicly on npm (`files`, `prepack`, `publishConfig`). Bump
+`version` in `package.json` once `dref-spec` holds the matching change set, then publish
+from `dref-ts`:
 
 ```bash
 npm publish

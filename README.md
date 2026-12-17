@@ -13,8 +13,8 @@ Documentation: **[dref.dev](https://dref.dev)**
 | --- | --- | --- |
 | [`dref-spec`](dref-spec) | The specification: its text, the schema of a domain document, the transformation catalog and example domain documents. The source of truth | shown at dref.dev |
 | [`dref-java`](dref-java) | The Java validator and mapper | `dev.dref:dref-validator` on Maven Central |
-| [`dref-ts`](dref-ts) | The TypeScript validator, mapper, composer, and compatibility helpers | `@dref/validator` (prepared for npm; not yet published — build from source) |
-| [`dref-react`](dref-react) | React components to compose and edit a domain document | `@dref/react` (prepared for npm; not yet published — build from source) |
+| [`dref-ts`](dref-ts) | The TypeScript validator, mapper, composer, and compatibility helpers | `@dref/validator` on npm |
+| [`dref-react`](dref-react) | React components to compose and edit a domain document | `@dref/react` on npm |
 
 The specification comes first: a rule or a transformation is added to `dref-spec`,
 then to each implementation, in the same change.
@@ -62,11 +62,10 @@ key in your keyring:
 (cd dref-java && mvn -Prelease -DskipTests clean deploy)
 ```
 
-`dref-ts` (`@dref/validator`) and `dref-react` (`@dref/react`) are prepared for npm
-publishing, but **not yet published on npm** — until they are, build them from source as
-shown above. When publishing, run `npm publish` in `dref-ts` first, then in `dref-react`
-once its dependency on `@dref/validator` names that published version in place of
-`file:../dref-ts`.
+`dref-ts` and `dref-react` are published on npm as `@dref/validator` and `@dref/react`.
+When releasing a new version, run `npm publish` in `dref-ts` first, then in `dref-react`
+after swapping its `@dref/validator` dependency from `file:../dref-ts` to that published
+version (and restore `file:../dref-ts` afterwards for local builds).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to work on DRef and [SECURITY.md](SECURITY.md) to
 report a vulnerability.
