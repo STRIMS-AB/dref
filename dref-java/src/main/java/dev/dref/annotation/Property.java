@@ -32,8 +32,8 @@ public @interface Property {
 
     /**
      * Principal permitted to set this property's value: {@code client},
-     * {@code internal} or {@code external}. Blank (the default) means any
-     * principal may write the property. Enforced by
+     * {@code internal} or {@code external}. Blank (the default) inherits the
+     * model's authority (which defaults to {@code internal}). Enforced by
      * {@code DrefValidator.validateWrite} against the writer's authority.
      */
     String authority() default "";

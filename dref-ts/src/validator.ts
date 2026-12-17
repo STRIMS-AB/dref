@@ -1806,10 +1806,12 @@ export function modelIsMutable(model: DomainModel): boolean {
 }
 
 /**
- * Architectural classification is derived, not declared. A model that declares
- * a count range is a `configuration`; otherwise a model whose every property is
- * immutable is a `value`; anything else is an `entity` and must declare at
- * least one key property.
+ * Architectural classification is derived, not declared (DRef 1.1.0 §2.2):
+ * - `configuration` when the model declares a count range and either has no key
+ *   or caps instances at `max: 1` (so a keyed model with `max: 50000` stays an `entity`);
+ * - `event` when every property (at least one) is immutable and the model has a key;
+ * - `value` when every property (at least one) is immutable and the model has no key;
+ * - `entity` otherwise (must declare at least one key property).
  */
 export function classifyModel(model: DomainModel): ModelType {
   const hasKey = (model.properties || []).some(p => !!p.key);

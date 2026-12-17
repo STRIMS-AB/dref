@@ -1,5 +1,19 @@
 # DRef React domain composer
 
+React components for composing and editing DRef domain documents (package name **`@dref/react`**
+— **not yet published on npm; build from source**).
+
+## Build from source
+
+`@dref/react` depends on `@dref/validator` (`../dref-ts`). Build `dref-ts` first, then build
+`dref-react`:
+
+```sh
+(cd ../dref-ts && npm install && npm run build)
+npm install
+npm run build
+```
+
 ## Try the workspace
 
 ```sh
@@ -14,8 +28,11 @@ The preview is one dashboard workspace with light/dark, mapping-only, and read-o
 - Search the explorer for a scope or model. Use a scope's chevron to collapse its models.
 - Drag a scope's six-dot handle to reorder it, or focus the handle and press Up / Down. The order is saved in the domain document; model membership remains unchanged.
 - Select a scope to edit its description or browse its models.
-- Select a model to work in **Fields**, **Mappings**, or **Settings**. Field ordering is also available.
-- Set a field's type to a **model reference** (`#Model`) to link it to another model's key — a cross-model relationship. The composer offers the domain's models as `#Model` options and validates that the referenced model is declared.
+- Select a model to work in **Fields**, **Mappings**, **Try**, or **Settings**. Field ordering is also available.
+- In model **Settings**, edit `display` (a property name or `{property}` template) and `deprecated`.
+- In a property's details (and on domain field types under domain settings), configure DRef 1.1.0 semantic metadata: `searchable` (default / yes / no), `sensitivity` (`public`, `internal`, `personal`, `secret`), `unit`, and `deprecated` (property only).
+- Set a field's type to a **model reference** (`#Model`) to link it to another model's key — a cross-model relationship. The composer offers the domain's models as `#Model` options, lets you set optional `relation` metadata (forward/inverse names and descriptions), and validates that the referenced model is declared.
+- On any rule, toggle **warn** to set `severity: "warn"` so failures report as non-blocking warnings instead of blocking errors.
 - Use **Try validation** to load mapping errors; the status button opens the relevant view.
 - Open **JSON** to inspect the result. The preview's Save button only marks the local state saved.
 

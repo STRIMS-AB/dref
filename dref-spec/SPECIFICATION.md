@@ -2,7 +2,7 @@
 
 **Version:** 1.1.0  
 **Authority:** [dref.dev](https://dref.dev)  
-**Standard URI:** `https://dref.dev/schemas/v1/specification.json`
+**Standard URI:** `https://dref.dev/specification.json`
 
 ---
 
@@ -25,7 +25,7 @@ A **Model** represents a discrete domain concept (e.g. `Customer`, `PaymentInten
 Models are declared at the top level of a Domain Document (never nested); they may optionally reference a
 **Scope** by name through the `scope` attribute (see §5). Each model defines its authority, lifecycle,
 structural rules, and — for externally-fed models — the mapping definitions used to import foreign
-payloads. Its **architectural classification** (entity / value / configuration) is *derived* from that
+payloads. Its **architectural classification** (entity / event / value / configuration) is *derived* from that
 structure, never declared (see §2.2).
 
 The `scope` attribute, when present, references a scope declared in the document's sibling `scopes` array;
@@ -51,7 +51,10 @@ it is a lightweight membership marker, not an ownership container. A model is ad
     }
   ],
   "properties": [
-    { "name": "id", "type": "String", "required": true, "key": true }
+    { "name": "id", "type": "String", "required": true, "key": true },
+    { "name": "status", "type": "String", "required": true },
+    { "name": "orderId", "type": "String", "required": true },
+    { "name": "amount", "type": "Number", "required": true }
   ]
 }
 ```
@@ -85,8 +88,9 @@ Mutability follows the same derivation: a model instance is immutable when *ever
 `immutable` rule; an entity's uniqueness is defined by its composite `key` properties. Neither is a
 first-class model attribute.
 
-The classification is machine-checked where it applies: a model that is neither a configuration nor a
-value is treated as an **entity**, which **must declare at least one `key: true` property**. The rule is
+The classification is machine-checked where it applies: a model that is neither a configuration, an
+event, nor a value is treated as an **entity**, which **must declare at least one `key: true` property**
+(an `event` has a `key: true` property by definition). The rule is
 mirrored by `validateModel` in the TypeScript and Java reference implementations.
 
 ### 2.3 Model Authority (`authority`)
@@ -140,7 +144,8 @@ under `defaults.fields` (see §5.1.1), which expands to one of the builtins:
 | **Date** | `"Date"` | Calendar date (`YYYY-MM-DD`) | `"2026-09-08"` |
 | **Time** | `"Time"` | Wall-clock time (`HH:mm:ss`) | `"14:30:00"` |
 
-A property becomes a **list** of any of these with the `"list": true` attribute (§2.5 / §5.1); collection
+A property becomes a **list** of any of these with the `"list": true` property attribute (see §4.7 for
+how rules apply to lists and their elements, and `specification.json` for all property attributes); collection
 elements share the property's field type. Beyond the builtin and domain field types, a property's `type`
 may be a **model reference** — see §3.1.
 
@@ -176,7 +181,7 @@ Semantics:
 - **Target** — the reference resolves to the referenced model's **key property** (§2); the model must
   declare exactly one key property for the link to be unambiguous.
 - **Value** — a model-reference property holds the *referenced key's value* at runtime (a scalar:
-  `String` or `Number`), so it is checked as that key is: against the key's builtin type and the key's
+  `String`, `Number`, or `Integer`), so it is checked as that key is: against the key's builtin type and the key's
   rules. `validateModel` / `validateDomain` never require the foreign instance to be present.
 - **Rules** — the reference follows the rules of the referenced key, in this order: the rules of the
   key's field type (§5.1.1, its base's first), then the key's own rules, then the reference's own
@@ -226,8 +231,12 @@ carrying traversal and semantic metadata (forbidden on non-`#Model` properties):
 ```
 
 - `as` names the forward navigation field on the owning model; `inverse` names the reverse navigation
-  field on the referenced model. Both must match `^[A-Za-z][A-Za-z0-9_]{0,63}$`, may not be `none`,
-  and may not collide with any property or other relation name on their respective models.
+  field on the referenced model. Both must match `^[A-Za-z][A-Za-z0-9_]{0,63}$`, may not be `none`
+  (case-insensitive), and may not collide with any property or other relation name on their respective models.
+- When `as` is omitted, tooling can derive a default forward navigation name with `defaultRelationAs`
+  (TypeScript) or `PropertyRelation.defaultAs` (Java), which strips a common trailing key suffix
+  (`customerId` → `customer`, `tagIds` → `tags`, `tag_ids` → `tags`) and returns `null` when no suffix
+  matches or the candidate is not a valid distinct name.
 - Cardinality is derived from `list`: `one` when `false`/omitted, `many` when `true`. The inverse is
   `many` (or `one` when the referencing property is `key: true` or carries a `unique` rule).
 
@@ -237,7 +246,8 @@ Every property (and every domain field type under `defaults.fields`, inherited v
 the property overriding) may declare:
 
 - **`searchable`** (`boolean`) — whether the property should be indexed for text search. Defaults to
-  `true` for non-`secret` `String` properties (and field types whose base is `String`), `false` otherwise.
+  `true` for non-`secret`, non-reference `String` properties (and field types whose base is `String`),
+  and `false` otherwise (including `#Model` references).
 - **`sensitivity`** (`"public" | "internal" | "personal" | "secret"`) — data classification; defaults
   to `"internal"`. `"personal"` marks personal data (e.g. GDPR); `"secret"` must never be indexed or
   exposed through exploration APIs.
@@ -341,7 +351,7 @@ Model validation (`validateModel`) rejects malformed references:
 In addition to generic Regl validation rules, DRef defines domain-level attributes that govern lifecycle, mutability, and formats:
 - **`key: true`**: Identifies one or more properties forming the primary identity of an entity.
 - **`id`**: An optional string a host gives a property as its own stable identity, so that it can tell a renamed property from a new one. DRef carries it through and never reads it; two properties of one model do not share one.
-- **`immutable: true`**: Forbids modification of this property after initial creation (write-guard).
+- **`immutable`** (`{ "type": "immutable" }` in `rules`): Forbids modification of this property after initial creation (write-guard).
 - **`authority`**: Specifies whether the property/model originates from `client`, `internal`, or `external` sources.
 - **Domain Formats (`defaults.formats`)**: Binds domain-wide temporal rules (`Date`, `DateTime`, `Time`). When configured as `epoch` or `epochMillis`, temporal values are validated as whole-number timestamps since the Unix epoch rather than standard ISO strings.
 
@@ -360,7 +370,7 @@ A complete model combining Regl rules with DRef domain metadata:
       "required": true,
       "key": true,
       "rules": [
-        { "type": "email" },
+        { "type": "email", "severity": "warn" },
         { "type": "lowercase" },
         { "type": "trimmed" }
       ]
@@ -419,7 +429,7 @@ produces:
 
 ### 4.6 Extending the Catalog
 
-Because DRef inherits its rules from Regl, custom rules are registered directly via Regl's extension points (`RuleEvaluators.register(...)` in Java, or the equivalent in TypeScript). They immediately become available across all DRef domain documents and builders without modifying the DRef specification.
+Because DRef inherits its rules from Regl, in Java custom rules are registered directly via Regl's extension point (`RuleEvaluators.register(...)`) and become available across DRef domain documents and builders without modifying the DRef specification. Custom rule registration is currently supported in Java only; `dref-ts` evaluates the built-in catalog.
 
 ### 4.7 Rules That Cannot Run
 
@@ -504,7 +514,10 @@ conventions, the **scopes** that organize the domain (optional), and the models 
         }
       ],
       "properties": [
-        { "name": "id", "type": "String", "required": true, "key": true }
+        { "name": "id", "type": "String", "required": true, "key": true },
+        { "name": "status", "type": "String", "required": true },
+        { "name": "orderId", "type": "String", "required": true },
+        { "name": "amount", "type": "Number", "required": true }
       ]
     },
     {
@@ -531,11 +544,11 @@ conventions, the **scopes** that organize the domain (optional), and the models 
 | **`defaults.formats`** | no | Lexical format conventions for the `Date`, `Time`, and `DateTime` field types within this domain. Each slot is a dref token pattern (`YYYY MM DD HH mm ss`), the named form `iso8601`, or the named epoch forms `epoch`/`epochMillis`. |
 | **`defaults.fields`** | no | Domain field types — named, reusable field definitions referenced from a property's `type`. |
 | **`scopes`** | no | Array of scopes that organize the domain's models. Optional — a document may declare models with no scope at all. |
-| **`models`** | **yes** | Array of DRef models belonging to the domain. Models are declared at the top level and may reference a scope by name. |
+| **`models`** | no | Array of DRef models belonging to the domain. Models are declared at the top level and may reference a scope by name. |
 
 The `defaults` block is intentionally extensible: future global properties — for example a domain-wide
 `authority`, `ttl`, or default currency — are added as siblings of `formats`. The JSON Schema
-(`catalog/domain.schema.json`) sets `additionalProperties: true` on `defaults` so new properties are
+(`dref-spec/domain.schema.json`) sets `additionalProperties: true` on `defaults` so new properties are
 automatically permitted without a schema version bump.
 
 Each of `date`, `time` and `dateTime` accepts one of three forms:
@@ -620,8 +633,9 @@ Rules:
   field type base, a cycle, or a builtin shadow as validation errors. The Java parser expands field types
   at parse time (`DrefDomain.from`) and throws on an unresolvable reference, exactly like the TypeScript
   `resolveModels`/`resolveFieldTypes` helpers.
-- **Machine-checked everywhere** — the JSON Schema enforces the object shape (including that a field type
-  name does not match a builtin) and the validators enforce resolution; nothing is enforced by convention.
+- **Machine-checked everywhere** — the JSON Schema enforces the object shape, while the validators (not
+  the JSON Schema) enforce that a field type name does not match a builtin and that every reference resolves;
+  nothing is enforced by convention.
 
 ### 5.2 Scopes
 
@@ -650,7 +664,9 @@ A document's models are enforced at runtime by the reference validators two ways
   With a domain's `defaults.formats` supplied to the domain-aware overloads, temporal properties declared
   as `epoch`/`epochMillis` accept whole `Number` values instead. The Java overload additionally checks
   that temporal `String` values match the declared lexical format (a miss is a `format` error); the
-  TypeScript runtime defers lexical pattern checking to the domain document's `defaults.formats`.
+  TypeScript runtime does not perform lexical format checks on temporal strings (it checks only that the
+  value is a `String` or `Date`, unless explicit temporal rules such as `isoDate` or `dateFormat` are
+  attached).
 - **`validateWrite(data, model, writer)`** — runs the full instance validation, then additionally fails
   each property **present in the payload** whose *effective* authority does not match `writer`
   (`client`, `internal` or `external`). A property's effective authority is its own `authority` when
@@ -659,7 +675,8 @@ A document's models are enforced at runtime by the reference validators two ways
   `immutable` and `authority` compose (authority is still meaningful at creation time). A `null` writer
   skips the authority check. When an optional `previous` state is supplied (for full-object `PUT`
   replacements), `authority` and `immutable` are checked only on properties added, removed, or whose
-  value differs from `previous`.
+  value differs from `previous`. Reference implementations expose `OrThrow` variants and `onInvalid`
+  callbacks for `validateWrite`, mirroring `validateInstance`.
 
 ### 5.4 Compatibility Checking (1.1.0)
 
@@ -670,8 +687,6 @@ tightening a blocking rule or `sensitivity`, shortening `ttl`, lowering `count.m
 removing/renaming an existing `relation` name or `mapsFrom` entry, changing a model's `scope`) or
 `NON_BREAKING` (adding an optional property, adding `enum` values or relaxing rules, deprecating,
 updating descriptions/display/unit, lengthening `ttl`, widening `count`, adding a new relation or mapping).
-
-Reference implementations expose `OrThrow` variants and `onInvalid` callbacks mirroring `validateInstance`.
 
 ---
 
@@ -713,6 +728,11 @@ string from several sources:
 `join` skips absent/`null` sources (`["Ada", null]` + `" "` → `"Ada"`), and a multi-field `from` with **no**
 transform copies the array of present values onto the target as a list.
 
+Since DRef 1.1.0, `validateModel` and `validateDomain` check that every field mapping in `mapsFrom`
+targets a property declared on the containing model (`to` when given, otherwise the bare string or
+single-field `from`). A missing target is reported as an error with rule `unknownMappingTarget` on field
+`mapsFrom.<mappingName>`.
+
 ### 6.3 Runtime Behaviour
 
 The mapper is **pure**: 1) the field value is read from the incoming payload — or, for an array `from`, the array
@@ -732,7 +752,7 @@ TypeScript `mapInstance(source, mapping[, custom])` from `@dref/validator`. A `c
 `Function<Object,Object>` lambda in Java (or a resolver callback in TypeScript) keyed by the free-text reference
 in the definition; class/function-name resolution is deferred.
 
-**Transform languages** strings: `lowerCase`, `upperCase`, `trim`, `stripPrefix`, `stripSuffix` plus
+**Transforms:** strings: `lowerCase`, `upperCase`, `trim`, `stripPrefix`, `stripSuffix` plus
 `prefix`, `suffix`, `replace`, `substring`, `join` (array-level: joins a multi-field `from`); numbers: `multiply`,
 `divide`, `abs`, `round`, `roundTo`; coercion: `toNumber`, `toString`, `toBoolean`; temporal: `formatDate`;
 common: `default`, `constant`, `custom`.

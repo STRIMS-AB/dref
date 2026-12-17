@@ -13,8 +13,8 @@ Documentation: **[dref.dev](https://dref.dev)**
 | --- | --- | --- |
 | [`dref-spec`](dref-spec) | The specification: its text, the schema of a domain document, the transformation catalog and example domain documents. The source of truth | shown at dref.dev |
 | [`dref-java`](dref-java) | The Java validator and mapper | `dev.dref:dref-validator` on Maven Central |
-| [`dref-ts`](dref-ts) | The TypeScript validator | `@dref/validator` on npm |
-| [`dref-react`](dref-react) | React components to compose and edit a domain document | `@dref/react` on npm |
+| [`dref-ts`](dref-ts) | The TypeScript validator, mapper, composer, and compatibility helpers | `@dref/validator` (prepared for npm; not yet published — build from source) |
+| [`dref-react`](dref-react) | React components to compose and edit a domain document | `@dref/react` (prepared for npm; not yet published — build from source) |
 
 The specification comes first: a rule or a transformation is added to `dref-spec`,
 then to each implementation, in the same change.
@@ -51,8 +51,8 @@ Sonatype Central Portal.
    key).
 2. `dev.regl:regl-java`, which it depends on, is on Maven Central in the version
    `dref-java/pom.xml` names.
-3. Set the version in `dref-java/pom.xml`, commit, and push a tag: `git tag v0.1.0 && git
-   push origin v0.1.0`. The workflow `.github/workflows/publish.yml` runs
+3. Set the version in `dref-java/pom.xml`, commit, and push a tag: `git tag v0.2.1 && git
+   push origin v0.2.1`. The workflow `.github/workflows/publish.yml` runs
    `mvn -Prelease clean deploy`: sources, javadoc, signatures, upload.
 
 By hand, with a `central` server in `~/.m2/settings.xml` holding the Portal token and a GPG
@@ -62,13 +62,15 @@ key in your keyring:
 (cd dref-java && mvn -Prelease -DskipTests clean deploy)
 ```
 
-`dref-ts` and `dref-react` are the npm packages `@dref/validator` and `@dref/react`:
-`npm publish` in `dref-ts`, then in `dref-react` once its dependency on `@dref/validator`
-names that version in place of `file:../dref-ts`.
+`dref-ts` (`@dref/validator`) and `dref-react` (`@dref/react`) are prepared for npm
+publishing, but **not yet published on npm** — until they are, build them from source as
+shown above. When publishing, run `npm publish` in `dref-ts` first, then in `dref-react`
+once its dependency on `@dref/validator` names that published version in place of
+`file:../dref-ts`.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to work on DRef and [SECURITY.md](SECURITY.md) to
 report a vulnerability.
 
 ## License
 
-Apache-2.0 © 2026 [STRIMS AB](https://strims.se). See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache-2.0 © 2026 [STRIMS AB](https://strims.com). See [LICENSE](LICENSE) and [NOTICE](NOTICE).

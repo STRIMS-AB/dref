@@ -357,7 +357,7 @@ export const DEFAULT_LABELS: ComposerLabels = {
   key: 'Key',
   list: 'List',
   noProperties: 'No properties yet.',
-  noPropertiesHint: 'Properties are the fields a record of this model carries. Add the first one — every model needs at least a key.',
+  noPropertiesHint: 'Properties are the fields a record of this model carries. Add the first one — entities and events need at least a key.',
   moveUp: 'Move up',
   moveDown: 'Move down',
   reorderRows: 'Reorder row (drag, or focus and use arrow keys)',

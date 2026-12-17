@@ -1,6 +1,6 @@
 {
   "name": "@dref/react",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "React component for composing DRef domain documents: scopes, models, mappings, and live validation, which can be rendered editable or read-only.",
   "type": "module",
   "main": "dist/index.js",
@@ -9,13 +9,18 @@
   "sideEffects": false,
   "scripts": {
     "build": "tsc",
+    "prepack": "npm run build",
     "test": "node --test test/*.test.mjs",
     "play": "vite playground --host 127.0.0.1 --port 8400",
     "test:browser": "playwright test"
   },
   "files": [
-    "dist"
+    "dist",
+    "NOTICE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "dref",
     "composer",
@@ -45,5 +50,5 @@
     "directory": "dref-react"
   },
   "homepage": "https://dref.dev",
-  "author": "STRIMS AB <dev@strims.com> (https://strims.se)"
+  "author": "STRIMS AB <dev@strims.com> (https://strims.com)"
 }

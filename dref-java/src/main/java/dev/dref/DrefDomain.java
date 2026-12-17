@@ -58,7 +58,7 @@ public class DrefDomain {
      * Parses a JSON-shaped map into a {@link DrefDomain}. The map may be produced
      * by any JSON library; every element is expected as {@code Map}/{@code List}/
      * {@code String}/{@code Number}/{@code Boolean}. Structure mirrors the JSON
-     * Schema at {@code catalog/domain.schema.json}.
+     * Schema at {@code dref-spec/domain.schema.json}.
      */
     public static DrefDomain from(Map<String, Object> map) {
         if (map == null) {

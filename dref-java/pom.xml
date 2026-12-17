@@ -6,7 +6,7 @@
 
     <groupId>dev.dref</groupId>
     <artifactId>dref-validator</artifactId>
-    <version>0.2.0</version>
+    <version>0.2.1</version>
     <packaging>jar</packaging>
 
     <name>dref-validator</name>
@@ -32,7 +32,7 @@
             <name>STRIMS AB</name>
             <email>dev@strims.com</email>
             <organization>STRIMS AB</organization>
-            <organizationUrl>https://strims.se</organizationUrl>
+            <organizationUrl>https://strims.com</organizationUrl>
         </developer>
     </developers>
 
@@ -50,7 +50,6 @@
     </properties>
 
     <dependencies>
-        <!-- Zero runtime dependencies -->
         <dependency>
             <groupId>dev.regl</groupId>
             <artifactId>regl-java</artifactId>

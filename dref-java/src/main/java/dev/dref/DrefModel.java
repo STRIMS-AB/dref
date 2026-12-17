@@ -28,8 +28,8 @@ import java.util.Set;
 
 /**
  * Builds a {@link DomainModel} from an annotated class — the model is described
- * in the class itself via {@link Model}, {@link Property} and the rule
- * annotations in {@code dev.dref.rules}.
+ * in the class itself via {@link Model}, {@link dev.dref.annotation.Property} and the rule
+ * annotations in {@code dev.regl.rules}.
  */
 public final class DrefModel {
 
@@ -59,7 +59,7 @@ public final class DrefModel {
         if (model == null && properties.isEmpty()) {
             throw new IllegalArgumentException(
                     type.getName() + " is not annotated as a model. Add @Model (dev.dref.annotation.Model) "
-                            + "and @Property / rule annotations (dev.dref.rules) on its members.");
+                            + "and @Property / rule annotations (dev.regl.rules) on its members.");
         }
 
         List<Property> result = new ArrayList<>();

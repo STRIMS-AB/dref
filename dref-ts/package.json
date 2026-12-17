@@ -1,13 +1,21 @@
 {
   "name": "@dref/validator",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Universal DRef Domain Model & Validation Library for TypeScript & UI",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "type": "module",
   "scripts": {
     "build": "tsc",
+    "prepack": "npm run build",
     "test": "node --test test/*.test.mjs"
+  },
+  "files": [
+    "dist",
+    "NOTICE"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "keywords": [
     "dref",
@@ -15,7 +23,7 @@
     "domain-model",
     "schema"
   ],
-  "author": "STRIMS AB <dev@strims.com> (https://strims.se)",
+  "author": "STRIMS AB <dev@strims.com> (https://strims.com)",
   "license": "Apache-2.0",
   "devDependencies": {
     "typescript": "^5.7.0"

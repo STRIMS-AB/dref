@@ -618,8 +618,8 @@ public class DrefValidator {
     }
 
     /**
-     * Validates a POJO instance whose class is annotated with {@link Model},
-     * {@link Property} and the rule annotations. The model is derived
+     * Validates a POJO instance whose class is annotated with {@link dev.dref.annotation.Model},
+     * {@link dev.dref.annotation.Property} and the rule annotations. The model is derived
      * from the class with {@link DrefModel#build(Class)} and the instance
      * validated in a single call.
      */

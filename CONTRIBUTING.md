@@ -23,8 +23,8 @@ defaults, mappings).
 | `dref-java` | nothing to mirror by hand: `Property.Builder` implements regl's `AllRules`, annotations go through `Rules.fromAnnotation`, and `DrefValidator` validates with regl's `Schema`. Add a test in `DrefValidatorTest` |
 | `dref-ts` | `src/types.ts` (the rule unions and parameter types), `src/validator.ts`, and a test in `test/validator.test.mjs` |
 
-A rule's severity follows too: a rule marked `warnOnly` gives a warning, not an error, in
-both implementations' results and in `domain.schema.json`.
+A rule's severity follows too: a rule with `"severity": "warn"` gives a warning, not an
+error, in both implementations' results and in `domain.schema.json`.
 
 ### When a transformation is added or changed
 
@@ -54,9 +54,7 @@ draft directly. Every text a user sees comes from `src/labels.ts`, and the style
 
 ## Build and test
 
-Java 17 or later and Maven for `dref-java`; Node.js for the rest. Until
-`dev.regl:regl-java` is on Maven Central, check regl out next to this repository
-(`../regl`) and install it: `(cd ../regl/regl-java && mvn install -DskipTests)`.
+Java 17 or later and Maven for `dref-java`; Node.js for the rest.
 
 ```bash
 (cd dref-java && mvn verify)
