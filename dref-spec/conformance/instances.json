@@ -1,0 +1,1145 @@
+{
+  "about": "Checking a record (§5.3): unset properties, types, rules, lists, siblings, references and field types.",
+  "domains": {
+    "readings": {
+      "name": "Readings",
+      "models": [
+        {
+          "name": "Reading",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "text", "type": "String" },
+            { "name": "number", "type": "Number" },
+            { "name": "whole", "type": "Integer" },
+            { "name": "flag", "type": "Boolean" },
+            { "name": "day", "type": "Date" },
+            { "name": "time", "type": "Time" },
+            { "name": "at", "type": "DateTime" }
+          ]
+        }
+      ]
+    },
+    "forms": {
+      "name": "Forms",
+      "models": [
+        {
+          "name": "Form",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "name", "type": "String", "required": true },
+            { "name": "age", "type": "Integer", "required": true },
+            { "name": "tags", "type": "String", "list": true, "required": true }
+          ]
+        },
+        {
+          "name": "Reply",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "text", "type": "String", "rules": [{ "type": "notNull" }] },
+            { "name": "score", "type": "Number", "rules": [{ "type": "notNull" }] },
+            { "name": "tags", "type": "String", "list": true, "rules": [{ "type": "notNull" }] }
+          ]
+        },
+        {
+          "name": "Both",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "text", "type": "String", "required": true, "rules": [{ "type": "notNull" }] }
+          ]
+        },
+        {
+          "name": "Hint",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "text", "type": "String", "rules": [{ "type": "notNull", "severity": "warn" }] }
+          ]
+        },
+        {
+          "name": "Draft",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            {
+              "name": "code", "type": "String",
+              "rules": [
+                { "type": "minLength", "param": 3 },
+                { "type": "notEmpty" },
+                { "type": "enum", "param": ["abc"] }
+              ]
+            },
+            { "name": "size", "type": "Number", "rules": [{ "type": "positive" }] },
+            { "name": "grade", "type": "Integer", "rules": [{ "type": "enum", "param": ["1", "2"] }] }
+          ]
+        }
+      ]
+    },
+    "epochs": {
+      "name": "Epochs", "defaults": { "formats": { "date": "epoch", "dateTime": "epochMillis" } },
+      "models": [
+        {
+          "name": "Visit",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "day", "type": "Date" },
+            { "name": "at", "type": "DateTime" },
+            { "name": "time", "type": "Time" },
+            { "name": "stamps", "type": "DateTime", "list": true }
+          ]
+        }
+      ]
+    },
+    "rules": {
+      "name": "Rules",
+      "models": [
+        {
+          "name": "Word",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "minLength", "type": "String", "rules": [{ "type": "minLength", "param": 3 }] },
+            { "name": "maxLength", "type": "String", "rules": [{ "type": "maxLength", "param": 3 }] },
+            { "name": "length", "type": "String", "rules": [{ "type": "length", "param": 3 }] },
+            { "name": "pattern", "type": "String", "rules": [{ "type": "pattern", "param": "^[0-9]+$" }] },
+            { "name": "contains", "type": "String", "rules": [{ "type": "contains", "param": "b" }] },
+            { "name": "startsWith", "type": "String", "rules": [{ "type": "startsWith", "param": "a" }] },
+            { "name": "endsWith", "type": "String", "rules": [{ "type": "endsWith", "param": "z" }] },
+            { "name": "email", "type": "String", "rules": [{ "type": "email" }] },
+            { "name": "url", "type": "String", "rules": [{ "type": "url" }] },
+            { "name": "uuid", "type": "String", "rules": [{ "type": "uuid" }] },
+            { "name": "languageCode", "type": "String", "rules": [{ "type": "languageCode" }] },
+            { "name": "lowercase", "type": "String", "rules": [{ "type": "lowercase" }] },
+            { "name": "uppercase", "type": "String", "rules": [{ "type": "uppercase" }] },
+            { "name": "trimmed", "type": "String", "rules": [{ "type": "trimmed" }] },
+            { "name": "notEmpty", "type": "String", "rules": [{ "type": "notEmpty" }] },
+            { "name": "text", "type": "String", "rules": [{ "type": "text" }] },
+            { "name": "dateFormat", "type": "String", "rules": [{ "type": "dateFormat", "param": "DD/MM/YYYY" }] },
+            { "name": "isoDate", "type": "String", "rules": [{ "type": "isoDate" }] },
+            { "name": "isoDateTime", "type": "String", "rules": [{ "type": "isoDateTime" }] },
+            { "name": "isoTime", "type": "String", "rules": [{ "type": "isoTime" }] },
+            { "name": "after", "type": "String", "rules": [{ "type": "after", "param": "2026-01-01" }] },
+            { "name": "before", "type": "String", "rules": [{ "type": "before", "param": "2026-01-01" }] },
+            { "name": "enum", "type": "String", "rules": [{ "type": "enum", "param": ["new", "paid"] }] }
+          ]
+        },
+        {
+          "name": "Count",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "greaterThan", "type": "Number", "rules": [{ "type": "greaterThan", "param": 5 }] },
+            {
+              "name": "greaterThanOrEqual", "type": "Number",
+              "rules": [{ "type": "greaterThanOrEqual", "param": 5 }]
+            },
+            { "name": "lessThan", "type": "Number", "rules": [{ "type": "lessThan", "param": 5 }] },
+            { "name": "lessThanOrEqual", "type": "Number", "rules": [{ "type": "lessThanOrEqual", "param": 5 }] },
+            { "name": "positive", "type": "Number", "rules": [{ "type": "positive" }] },
+            { "name": "negative", "type": "Number", "rules": [{ "type": "negative" }] },
+            { "name": "positiveInteger", "type": "Number", "rules": [{ "type": "positiveInteger" }] },
+            { "name": "negativeInteger", "type": "Number", "rules": [{ "type": "negativeInteger" }] },
+            { "name": "multipleOf", "type": "Number", "rules": [{ "type": "multipleOf", "param": 5 }] },
+            { "name": "precision", "type": "Number", "rules": [{ "type": "precision", "param": 2 }] },
+            { "name": "isTrue", "type": "Boolean", "rules": [{ "type": "isTrue" }] },
+            { "name": "isFalse", "type": "Boolean", "rules": [{ "type": "isFalse" }] },
+            {
+              "name": "range", "type": "String", "list": true,
+              "rules": [{ "type": "range", "param": { "min": 1, "max": 2 } }]
+            },
+            { "name": "unique", "type": "String", "list": true, "rules": [{ "type": "unique" }] }
+          ]
+        }
+      ]
+    },
+    "buildings": {
+      "name": "Buildings",
+      "models": [
+        {
+          "name": "Building",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "constructor", "type": "String" },
+            { "name": "signedBy", "type": "String", "rules": [{ "type": "startsWith", "param": "$constructor" }] }
+          ]
+        },
+        {
+          "name": "Permit",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "constructor", "type": "String", "required": true }
+          ]
+        }
+      ]
+    },
+    "accounts": {
+      "name": "Accounts",
+      "models": [
+        {
+          "name": "Customer", "authority": "client",
+          "properties": [
+            {
+              "name": "email", "type": "String", "required": true, "key": true,
+              "rules": [{ "type": "email", "severity": "warn" }, { "type": "lowercase" }, { "type": "trimmed" }]
+            },
+            {
+              "name": "age", "type": "Number", "required": false,
+              "rules": [
+                { "type": "positiveInteger" },
+                { "type": "greaterThanOrEqual", "param": 18 },
+                { "type": "lessThan", "param": 150, "severity": "warn" }
+              ]
+            },
+            {
+              "name": "tags", "type": "String", "list": true, "required": false,
+              "rules": [
+                { "type": "range", "param": { "min": 1, "max": 5 } },
+                { "type": "unique" },
+                { "type": "trimmed" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "baskets": {
+      "name": "Baskets",
+      "models": [
+        {
+          "name": "Basket",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            {
+              "name": "codes", "type": "String", "list": true,
+              "rules": [{ "type": "minLength", "param": 2 }, { "type": "uppercase" }]
+            },
+            {
+              "name": "sizes", "type": "Number", "list": true,
+              "rules": [{ "type": "unique" }, { "type": "range", "param": { "max": 3 } }, { "type": "positive" }]
+            },
+            {
+              "name": "choices", "type": "String", "list": true,
+              "rules": [{ "type": "enum", "param": ["red", "blue"] }]
+            },
+            { "name": "flags", "type": "Boolean", "list": true }
+          ]
+        }
+      ]
+    },
+    "bookings": {
+      "name": "Bookings",
+      "models": [
+        {
+          "name": "Booking",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "low", "type": "Number" },
+            { "name": "high", "type": "Number", "rules": [{ "type": "greaterThan", "param": "$low" }] },
+            { "name": "limit", "type": "Number" },
+            { "name": "note", "type": "String", "rules": [{ "type": "maxLength", "param": "$limit" }] },
+            { "name": "memo", "type": "String", "rules": [{ "type": "maxLength", "param": 10000000000 }] },
+            { "name": "form", "type": "String" },
+            { "name": "code", "type": "String", "rules": [{ "type": "pattern", "param": "$form" }] },
+            { "name": "start", "type": "String" },
+            { "name": "end", "type": "Date", "rules": [{ "type": "after", "param": "$start" }] },
+            { "name": "prefix", "type": "String" },
+            {
+              "name": "codes", "type": "String", "list": true,
+              "rules": [{ "type": "startsWith", "param": "$prefix" }]
+            },
+            { "name": "geo.lat", "type": "Number" }
+          ]
+        }
+      ]
+    },
+    "shop": {
+      "name": "Shop",
+      "defaults": {
+        "fields": {
+          "customerId": { "type": "String", "rules": [{ "type": "pattern", "param": "^cus_[a-z0-9]{4,24}$" }] }
+        }
+      },
+      "models": [
+        {
+          "name": "Customer",
+          "properties": [{ "name": "id", "type": "customerId", "key": true, "rules": [{ "type": "immutable" }] }]
+        },
+        {
+          "name": "Account",
+          "properties": [
+            {
+              "name": "customer", "type": "#Customer", "key": true, "rules": [{ "type": "maxLength", "param": 12 }]
+            }
+          ]
+        },
+        {
+          "name": "Product",
+          "properties": [{ "name": "number", "type": "Integer", "key": true, "rules": [{ "type": "positive" }] }]
+        },
+        {
+          "name": "Slot",
+          "properties": [
+            { "name": "room", "type": "String" },
+            {
+              "name": "code", "type": "String", "key": true,
+              "rules": [{ "type": "startsWith", "param": "$room" }, { "type": "uppercase" }]
+            }
+          ]
+        },
+        {
+          "name": "Order",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "customer", "type": "#Customer", "required": true },
+            { "name": "account", "type": "#Account", "rules": [{ "type": "endsWith", "param": "7" }] },
+            { "name": "products", "type": "#Product", "list": true, "rules": [{ "type": "unique" }] },
+            { "name": "slot", "type": "#Slot" },
+            { "name": "seat", "type": "#Seat" },
+            { "name": "opening", "type": "#Opening" },
+            { "name": "parent", "type": "#Order" }
+          ]
+        },
+        {
+          "name": "Seat",
+          "properties": [
+            { "name": "number", "type": "Integer", "key": true, "rules": [{ "type": "positive" }] },
+            { "name": "row", "type": "String", "key": true, "rules": [{ "type": "uppercase" }] }
+          ]
+        },
+        {
+          "name": "Opening", "count": { "max": 1 },
+          "properties": [
+            { "name": "hour", "type": "Integer", "rules": [{ "type": "positive" }] },
+            { "name": "note", "type": "String" }
+          ]
+        }
+      ]
+    },
+    "stock": {
+      "name": "Stock",
+      "defaults": {
+        "fields": {
+          "note": { "type": "String", "rules": [{ "type": "notNull", "severity": "warn" }] },
+          "shortSku": { "type": "sku", "rules": [{ "type": "maxLength", "param": 6 }] },
+          "sku": { "type": "String", "rules": [{ "type": "pattern", "param": "^[A-Z]{3}-[0-9]+$" }] },
+          "labels": {
+            "type": "String", "list": true,
+            "rules": [{ "type": "minLength", "param": 2 }, { "type": "range", "param": { "max": 2 } }]
+          },
+          "size": { "type": "Integer" },
+          "amount": { "type": "Number", "rules": [{ "type": "greaterThan", "param": 0, "severity": "warn" }] }
+        }
+      },
+      "models": [
+        {
+          "name": "Item",
+          "properties": [
+            { "name": "id", "type": "shortSku", "key": true },
+            { "name": "sku", "type": "sku", "rules": [{ "type": "endsWith", "param": "7" }] },
+            { "name": "labels", "type": "labels" },
+            { "name": "sizes", "type": "size", "list": true },
+            { "name": "price", "type": "amount" }
+          ]
+        },
+        {
+          "name": "Shelf",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "note", "type": "note", "rules": [{ "type": "notNull" }] }
+          ]
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "a value of every type",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading",
+      "data": {
+        "id": "r1", "text": "warm", "number": -3.5, "whole": 42, "flag": false, "day": "2026-01-02",
+        "time": "10:30:00", "at": "2026-01-02T10:30:00Z"
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "nothing is set: a key alone does not make a property required",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": {},
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "what the model does not name is ignored",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading",
+      "data": { "id": "r1", "extra": { "any": ["thing"] } },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "null in place of a record",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": null,
+      "expect": { "errors": [{ "field": "Reading", "rule": "required" }] }
+    },
+    {
+      "name": "a list in place of a record",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": [],
+      "expect": { "errors": [{ "field": "Reading", "rule": "required" }] }
+    },
+    {
+      "name": "a text in place of a record",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": "warm",
+      "expect": { "errors": [{ "field": "Reading", "rule": "required" }] }
+    },
+    {
+      "name": "an Integer is a number without a fraction, however it is written",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": { "whole": 5.0 },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "an Integer with a fraction",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": { "whole": 5.5 },
+      "expect": { "errors": [{ "field": "whole", "rule": "type" }] }
+    },
+    {
+      "name": "a number for a String",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": { "text": 5 },
+      "expect": { "errors": [{ "field": "text", "rule": "type" }] }
+    },
+    {
+      "name": "true for a String",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": { "text": true },
+      "expect": { "errors": [{ "field": "text", "rule": "type" }] }
+    },
+    {
+      "name": "an object for a String",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": { "text": { "a": 1 } },
+      "expect": { "errors": [{ "field": "text", "rule": "type" }] }
+    },
+    {
+      "name": "a list for a String",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": { "text": ["warm"] },
+      "expect": { "errors": [{ "field": "text", "rule": "type" }] }
+    },
+    {
+      "name": "a text for a Number",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": { "number": "12.5" },
+      "expect": { "errors": [{ "field": "number", "rule": "type" }] }
+    },
+    {
+      "name": "true for a Number",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": { "number": true },
+      "expect": { "errors": [{ "field": "number", "rule": "type" }] }
+    },
+    {
+      "name": "a list for a Number",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": { "number": [5] },
+      "expect": { "errors": [{ "field": "number", "rule": "type" }] }
+    },
+    {
+      "name": "a text for an Integer",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": { "whole": "5" },
+      "expect": { "errors": [{ "field": "whole", "rule": "type" }] }
+    },
+    {
+      "name": "a text for a Boolean",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": { "flag": "yes" },
+      "expect": { "errors": [{ "field": "flag", "rule": "type" }] }
+    },
+    {
+      "name": "a number for a Boolean",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": { "flag": 1 },
+      "expect": { "errors": [{ "field": "flag", "rule": "type" }] }
+    },
+    {
+      "name": "a number for a Date",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": { "day": 5 },
+      "expect": { "errors": [{ "field": "day", "rule": "type" }] }
+    },
+    {
+      "name": "true for a Time",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": { "time": true },
+      "expect": { "errors": [{ "field": "time", "rule": "type" }] }
+    },
+    {
+      "name": "an object for a DateTime",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": { "at": { "year": 2026 } },
+      "expect": { "errors": [{ "field": "at", "rule": "type" }] }
+    },
+    {
+      "name": "a list for a DateTime",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading",
+      "data": { "at": ["2026-01-02T10:30:00Z"] },
+      "expect": { "errors": [{ "field": "at", "rule": "type" }] }
+    },
+    {
+      "name": "required: absent",
+      "ask": "validateInstance", "domain": "forms", "model": "Form", "data": {},
+      "expect": {
+        "errors": [
+          { "field": "name", "rule": "required" },
+          { "field": "age", "rule": "required" },
+          { "field": "tags", "rule": "required" }
+        ]
+      }
+    },
+    {
+      "name": "required: null",
+      "ask": "validateInstance", "domain": "forms", "model": "Form",
+      "data": { "name": null, "age": null, "tags": null },
+      "expect": {
+        "errors": [
+          { "field": "name", "rule": "required" },
+          { "field": "age", "rule": "required" },
+          { "field": "tags", "rule": "required" }
+        ]
+      }
+    },
+    {
+      "name": "required: an empty text is unset, except on a list",
+      "ask": "validateInstance", "domain": "forms", "model": "Form", "data": { "name": "", "age": "", "tags": "" },
+      "expect": {
+        "errors": [
+          { "field": "name", "rule": "required" },
+          { "field": "age", "rule": "required" },
+          { "field": "tags", "rule": "type" }
+        ]
+      }
+    },
+    {
+      "name": "required: a blank text, 0 and an empty list are set",
+      "ask": "validateInstance", "domain": "forms", "model": "Form", "data": { "name": " ", "age": 0, "tags": [] },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "notNull: absent",
+      "ask": "validateInstance", "domain": "forms", "model": "Reply", "data": {},
+      "expect": {
+        "errors": [
+          { "field": "text", "rule": "notNull" },
+          { "field": "score", "rule": "notNull" },
+          { "field": "tags", "rule": "notNull" }
+        ]
+      }
+    },
+    {
+      "name": "notNull: null",
+      "ask": "validateInstance", "domain": "forms", "model": "Reply",
+      "data": { "text": null, "score": null, "tags": null },
+      "expect": {
+        "errors": [
+          { "field": "text", "rule": "notNull" },
+          { "field": "score", "rule": "notNull" },
+          { "field": "tags", "rule": "notNull" }
+        ]
+      }
+    },
+    {
+      "name": "notNull: an empty text is there",
+      "ask": "validateInstance", "domain": "forms", "model": "Reply",
+      "data": { "text": "", "score": "", "tags": [] },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "notNull is about the list, not its elements",
+      "ask": "validateInstance", "domain": "forms", "model": "Reply",
+      "data": { "text": "x", "score": 1, "tags": [null] },
+      "expect": { "errors": [{ "field": "tags[0]", "rule": "type" }] }
+    },
+    {
+      "name": "required and notNull: one error",
+      "ask": "validateInstance", "domain": "forms", "model": "Both", "data": {},
+      "expect": { "errors": [{ "field": "text", "rule": "required" }] }
+    },
+    {
+      "name": "required and notNull: an empty text is unset",
+      "ask": "validateInstance", "domain": "forms", "model": "Both", "data": { "text": "" },
+      "expect": { "errors": [{ "field": "text", "rule": "required" }] }
+    },
+    {
+      "name": "notNull that only warns",
+      "ask": "validateInstance", "domain": "forms", "model": "Hint", "data": {},
+      "expect": { "errors": [], "warnings": [{ "field": "text", "rule": "notNull" }] }
+    },
+    {
+      "name": "a property may be called constructor: absent, it is unset",
+      "ask": "validateInstance", "domain": "buildings", "model": "Building",
+      "data": { "id": "b1", "signedBy": "Berg" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a property called constructor may be required",
+      "ask": "validateInstance", "domain": "buildings", "model": "Permit", "data": { "id": "p1" },
+      "expect": { "errors": [{ "field": "constructor", "rule": "required" }] }
+    },
+    {
+      "name": "no rule is evaluated on an unset property",
+      "ask": "validateInstance", "domain": "forms", "model": "Draft", "data": {},
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "no rule is evaluated on null",
+      "ask": "validateInstance", "domain": "forms", "model": "Draft", "data": { "code": null, "size": null },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "no rule is evaluated on an empty text, not even notEmpty",
+      "ask": "validateInstance", "domain": "forms", "model": "Draft", "data": { "code": "", "size": "" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "each rule that refuses a value is one error",
+      "ask": "validateInstance", "domain": "forms", "model": "Draft", "data": { "code": " ", "size": -1 },
+      "expect": {
+        "errors": [
+          { "field": "code", "rule": "minLength" },
+          { "field": "code", "rule": "notEmpty" },
+          { "field": "code", "rule": "enum" },
+          { "field": "size", "rule": "positive" }
+        ]
+      }
+    },
+    {
+      "name": "no rule is evaluated on a value of a wrong type",
+      "ask": "validateInstance", "domain": "forms", "model": "Draft", "data": { "code": 5, "size": "-1" },
+      "expect": { "errors": [{ "field": "code", "rule": "type" }, { "field": "size", "rule": "type" }] }
+    },
+    {
+      "name": "enum refuses nothing on a number",
+      "ask": "validateInstance", "domain": "forms", "model": "Draft", "data": { "grade": 3 },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "enum is not evaluated on a value of a wrong type either",
+      "ask": "validateInstance", "domain": "forms", "model": "Draft", "data": { "grade": "high" },
+      "expect": { "errors": [{ "field": "grade", "rule": "type" }] }
+    },
+    {
+      "name": "whole numbers under epoch and epochMillis",
+      "ask": "validateInstance", "domain": "epochs", "model": "Visit",
+      "data": { "day": 1767225600, "at": 1767225600000, "time": "10:30:00" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "dates before 1970 are negative",
+      "ask": "validateInstance", "domain": "epochs", "model": "Visit", "data": { "day": -86400, "at": -86400000.0 },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "0 is the first second of 1970",
+      "ask": "validateInstance", "domain": "epochs", "model": "Visit", "data": { "day": 0, "at": 0 },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "the rules epoch and epochMillis take an instant from 1970 on",
+      "ask": "validateInstance", "model": "Clock", "data": { "day": 0, "at": 1767225600000 },
+      "domain": {
+        "name": "Clocks", "defaults": { "formats": { "date": "epoch", "dateTime": "epochMillis" } },
+        "models": [
+          {
+            "name": "Clock",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "day", "type": "Date", "rules": [{ "type": "epoch" }] },
+              { "name": "at", "type": "DateTime", "rules": [{ "type": "epochMillis" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "the rules epoch and epochMillis refuse an instant before 1970",
+      "ask": "validateInstance", "model": "Clock", "data": { "day": -1, "at": -1 },
+      "domain": {
+        "name": "Clocks", "defaults": { "formats": { "date": "epoch", "dateTime": "epochMillis" } },
+        "models": [
+          {
+            "name": "Clock",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "day", "type": "Date", "rules": [{ "type": "epoch" }] },
+              { "name": "at", "type": "DateTime", "rules": [{ "type": "epochMillis" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "day", "rule": "epoch" }, { "field": "at", "rule": "epochMillis" }] }
+    },
+    {
+      "name": "a text under epoch is not in the format",
+      "ask": "validateInstance", "domain": "epochs", "model": "Visit",
+      "data": { "day": "2026-01-01", "at": "1767225600000" },
+      "expect": { "errors": [{ "field": "day", "rule": "format" }, { "field": "at", "rule": "format" }] }
+    },
+    {
+      "name": "a fraction under epoch is not in the format",
+      "ask": "validateInstance", "domain": "epochs", "model": "Visit", "data": { "day": 1767225600.5, "at": 0.1 },
+      "expect": { "errors": [{ "field": "day", "rule": "format" }, { "field": "at", "rule": "format" }] }
+    },
+    {
+      "name": "nothing else is in the format",
+      "ask": "validateInstance", "domain": "epochs", "model": "Visit", "data": { "day": true, "at": { "ms": 0 } },
+      "expect": { "errors": [{ "field": "day", "rule": "format" }, { "field": "at", "rule": "format" }] }
+    },
+    {
+      "name": "an empty text is unset under epoch too",
+      "ask": "validateInstance", "domain": "epochs", "model": "Visit", "data": { "day": "", "at": "" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a list of dates under epochMillis",
+      "ask": "validateInstance", "domain": "epochs", "model": "Visit", "data": { "stamps": [0, "0", null] },
+      "expect": { "errors": [{ "field": "stamps[1]", "rule": "format" }, { "field": "stamps[2]", "rule": "type" }] }
+    },
+    {
+      "name": "Time has no format here, so it is a text",
+      "ask": "validateInstance", "domain": "epochs", "model": "Visit", "data": { "time": 37800 },
+      "expect": { "errors": [{ "field": "time", "rule": "type" }] }
+    },
+    {
+      "name": "errors and warnings of one record",
+      "ask": "validateInstance", "domain": "accounts", "model": "Customer",
+      "data": { "email": "USER@Example.com ", "age": 12, "tags": [] },
+      "expect": {
+        "errors": [
+          { "field": "email", "rule": "lowercase" },
+          { "field": "email", "rule": "trimmed" },
+          { "field": "age", "rule": "greaterThanOrEqual" },
+          { "field": "tags", "rule": "range" }
+        ],
+        "warnings": [{ "field": "email", "rule": "email" }]
+      }
+    },
+    {
+      "name": "a record with warnings only is valid",
+      "ask": "validateInstance", "domain": "accounts", "model": "Customer",
+      "data": { "email": "user at example.com", "age": 151 },
+      "expect": {
+        "errors": [], "warnings": [{ "field": "email", "rule": "email" }, { "field": "age", "rule": "lessThan" }]
+      }
+    },
+    {
+      "name": "a record that keeps every rule",
+      "ask": "validateInstance", "domain": "accounts", "model": "Customer",
+      "data": { "email": "user@example.com", "age": 30, "tags": ["new"] },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "each rule for a text",
+      "ask": "validateInstance", "domain": "rules", "model": "Word",
+      "data": {
+        "minLength": "abc", "maxLength": "abc", "length": "abc", "pattern": "123", "contains": "abc",
+        "startsWith": "abc", "endsWith": "xyz", "email": "ada@example.com", "url": "https://example.com",
+        "uuid": "123e4567-e89b-42d3-a456-426614174000", "languageCode": "sv-SE", "lowercase": "abc",
+        "uppercase": "ABC", "trimmed": "a b", "notEmpty": "a", "text": "Any text.", "dateFormat": "31/01/2026",
+        "isoDate": "2026-01-31", "isoDateTime": "2026-01-31T09:30:00Z", "isoTime": "09:30:00",
+        "after": "2026-01-02", "before": "2025-12-31", "enum": "paid"
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "each rule for a text that refuses is reported by its own name",
+      "ask": "validateInstance", "domain": "rules", "model": "Word",
+      "data": {
+        "minLength": "ab", "maxLength": "abcd", "length": "ab", "pattern": "abc", "contains": "xyz",
+        "startsWith": "xyz", "endsWith": "abc", "email": "ada", "url": "example", "uuid": "123e4567",
+        "languageCode": "not a language", "lowercase": "Abc", "uppercase": "Abc", "trimmed": " ab", "notEmpty": " ",
+        "dateFormat": "2026-01-31", "isoDate": "31/01/2026", "isoDateTime": "2026-01-31",
+        "isoTime": "half past nine", "after": "2026-01-01", "before": "2026-01-01", "enum": "sold"
+      },
+      "expect": {
+        "errors": [
+          { "field": "minLength", "rule": "minLength" },
+          { "field": "maxLength", "rule": "maxLength" },
+          { "field": "length", "rule": "length" },
+          { "field": "pattern", "rule": "pattern" },
+          { "field": "contains", "rule": "contains" },
+          { "field": "startsWith", "rule": "startsWith" },
+          { "field": "endsWith", "rule": "endsWith" },
+          { "field": "email", "rule": "email" },
+          { "field": "url", "rule": "url" },
+          { "field": "uuid", "rule": "uuid" },
+          { "field": "languageCode", "rule": "languageCode" },
+          { "field": "lowercase", "rule": "lowercase" },
+          { "field": "uppercase", "rule": "uppercase" },
+          { "field": "trimmed", "rule": "trimmed" },
+          { "field": "notEmpty", "rule": "notEmpty" },
+          { "field": "dateFormat", "rule": "dateFormat" },
+          { "field": "isoDate", "rule": "isoDate" },
+          { "field": "isoDateTime", "rule": "isoDateTime" },
+          { "field": "isoTime", "rule": "isoTime" },
+          { "field": "after", "rule": "after" },
+          { "field": "before", "rule": "before" },
+          { "field": "enum", "rule": "enum" }
+        ]
+      }
+    },
+    {
+      "name": "each rule for a number, a boolean and a list",
+      "ask": "validateInstance", "domain": "rules", "model": "Count",
+      "data": {
+        "greaterThan": 5.5, "greaterThanOrEqual": 5, "lessThan": 4.5, "lessThanOrEqual": 5, "positive": 0.1,
+        "negative": -0.1, "positiveInteger": 1, "negativeInteger": -1, "multipleOf": 15, "precision": 1.25,
+        "isTrue": true, "isFalse": false, "range": ["a"], "unique": ["a", "b"]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "each rule for a number, a boolean and a list that refuses is reported by its own name",
+      "ask": "validateInstance", "domain": "rules", "model": "Count",
+      "data": {
+        "greaterThan": 5, "greaterThanOrEqual": 4.5, "lessThan": 5, "lessThanOrEqual": 5.5, "positive": 0,
+        "negative": 0, "positiveInteger": 1.5, "negativeInteger": 1, "multipleOf": 7, "precision": 1.255,
+        "isTrue": false, "isFalse": true, "range": [], "unique": ["a", "a"]
+      },
+      "expect": {
+        "errors": [
+          { "field": "greaterThan", "rule": "greaterThan" },
+          { "field": "greaterThanOrEqual", "rule": "greaterThanOrEqual" },
+          { "field": "lessThan", "rule": "lessThan" },
+          { "field": "lessThanOrEqual", "rule": "lessThanOrEqual" },
+          { "field": "positive", "rule": "positive" },
+          { "field": "negative", "rule": "negative" },
+          { "field": "positiveInteger", "rule": "positiveInteger" },
+          { "field": "negativeInteger", "rule": "negativeInteger" },
+          { "field": "multipleOf", "rule": "multipleOf" },
+          { "field": "precision", "rule": "precision" },
+          { "field": "isTrue", "rule": "isTrue" },
+          { "field": "isFalse", "rule": "isFalse" },
+          { "field": "range", "rule": "range" },
+          { "field": "unique", "rule": "unique" }
+        ]
+      }
+    },
+    {
+      "name": "each element is checked at its position",
+      "ask": "validateInstance", "domain": "baskets", "model": "Basket", "data": { "codes": ["AB", "C", "de"] },
+      "expect": {
+        "errors": [{ "field": "codes[1]", "rule": "minLength" }, { "field": "codes[2]", "rule": "uppercase" }]
+      }
+    },
+    {
+      "name": "one element may break two rules",
+      "ask": "validateInstance", "domain": "baskets", "model": "Basket", "data": { "codes": ["x"] },
+      "expect": {
+        "errors": [{ "field": "codes[0]", "rule": "minLength" }, { "field": "codes[0]", "rule": "uppercase" }]
+      }
+    },
+    {
+      "name": "null and other types in a list",
+      "ask": "validateInstance", "domain": "baskets", "model": "Basket",
+      "data": { "codes": [null, 5, ["AB"], "AB"] },
+      "expect": {
+        "errors": [
+          { "field": "codes[0]", "rule": "type" },
+          { "field": "codes[1]", "rule": "type" },
+          { "field": "codes[2]", "rule": "type" }
+        ]
+      }
+    },
+    {
+      "name": "an empty text in a list is a text",
+      "ask": "validateInstance", "domain": "baskets", "model": "Basket",
+      "data": { "codes": ["AB", ""], "choices": [""] },
+      "expect": {
+        "errors": [{ "field": "codes[1]", "rule": "minLength" }, { "field": "choices[0]", "rule": "enum" }]
+      }
+    },
+    {
+      "name": "an empty list is a list",
+      "ask": "validateInstance", "domain": "baskets", "model": "Basket",
+      "data": { "codes": [], "sizes": [], "choices": [] },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "anything but a list",
+      "ask": "validateInstance", "domain": "baskets", "model": "Basket",
+      "data": { "codes": "AB", "sizes": 5, "choices": { "0": "red" }, "flags": true },
+      "expect": {
+        "errors": [
+          { "field": "codes", "rule": "type" },
+          { "field": "sizes", "rule": "type" },
+          { "field": "choices", "rule": "type" },
+          { "field": "flags", "rule": "type" }
+        ]
+      }
+    },
+    {
+      "name": "an empty text is not a list",
+      "ask": "validateInstance", "domain": "baskets", "model": "Basket", "data": { "codes": "" },
+      "expect": { "errors": [{ "field": "codes", "rule": "type" }] }
+    },
+    {
+      "name": "unique compares numbers by their value",
+      "ask": "validateInstance", "domain": "baskets", "model": "Basket", "data": { "sizes": [1, 1.0] },
+      "expect": { "errors": [{ "field": "sizes", "rule": "unique" }] }
+    },
+    {
+      "name": "a list that breaks a rule of the list and one of its elements",
+      "ask": "validateInstance", "domain": "baskets", "model": "Basket", "data": { "sizes": [2, 2, 3, -1] },
+      "expect": {
+        "errors": [
+          { "field": "sizes", "rule": "unique" },
+          { "field": "sizes", "rule": "range" },
+          { "field": "sizes[3]", "rule": "positive" }
+        ]
+      }
+    },
+    {
+      "name": "rules of the list judge the list as it is, null included",
+      "ask": "validateInstance", "domain": "baskets", "model": "Basket", "data": { "sizes": [null, 1, null] },
+      "expect": {
+        "errors": [
+          { "field": "sizes[0]", "rule": "type" },
+          { "field": "sizes[2]", "rule": "type" },
+          { "field": "sizes", "rule": "unique" }
+        ]
+      }
+    },
+    {
+      "name": "an element of a wrong type is not compared with an enum",
+      "ask": "validateInstance", "domain": "baskets", "model": "Basket", "data": { "choices": ["red", null, 5] },
+      "expect": { "errors": [{ "field": "choices[1]", "rule": "type" }, { "field": "choices[2]", "rule": "type" }] }
+    },
+    {
+      "name": "each element is one of the values of an enum",
+      "ask": "validateInstance", "domain": "baskets", "model": "Basket", "data": { "choices": ["red", "green"] },
+      "expect": { "errors": [{ "field": "choices[1]", "rule": "enum" }] }
+    },
+    {
+      "name": "a sibling as the parameter",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking", "data": { "low": 5, "high": 6 },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a sibling as the parameter, and the rule refuses",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking", "data": { "low": 5, "high": 5 },
+      "expect": { "errors": [{ "field": "high", "rule": "greaterThan" }] }
+    },
+    {
+      "name": "an absent sibling: the rule is skipped",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking", "data": { "high": -1000 },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a null sibling: the rule is skipped",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking", "data": { "low": null, "high": -1000 },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "an empty text as sibling: the rule is skipped",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking", "data": { "low": "", "high": -1000 },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a sibling of a wrong type has its own error, and the rule is skipped",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking", "data": { "low": "5", "high": 1 },
+      "expect": { "errors": [{ "field": "low", "rule": "type" }] }
+    },
+    {
+      "name": "0 is a sibling that is set",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking", "data": { "low": 0, "high": -1 },
+      "expect": { "errors": [{ "field": "high", "rule": "greaterThan" }] }
+    },
+    {
+      "name": "a length from a sibling",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking", "data": { "limit": 3, "note": "long" },
+      "expect": { "errors": [{ "field": "note", "rule": "maxLength" }] }
+    },
+    {
+      "name": "2.5 cannot be a length: the rule is skipped",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking", "data": { "limit": 2.5, "note": "long" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a pattern from a sibling",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking",
+      "data": { "form": "^[0-9]+$", "code": "abc" },
+      "expect": { "errors": [{ "field": "code", "rule": "pattern" }] }
+    },
+    {
+      "name": "a sibling that is no regular expression: the rule is skipped",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking", "data": { "form": "[", "code": "abc" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a sibling of more than 1,000 characters is no pattern: the rule is skipped",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking",
+      "data": {
+        "form": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "code": "abc"
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a length that does not fit 32 bits",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking", "data": { "memo": "short" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a sibling that does not fit 32 bits",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking",
+      "data": { "limit": 10000000000, "note": "long" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a date from a sibling",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking",
+      "data": { "start": "2026-06-01", "end": "2026-01-01" },
+      "expect": { "errors": [{ "field": "end", "rule": "after" }] }
+    },
+    {
+      "name": "a sibling is the parameter for each element of a list",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking",
+      "data": { "prefix": "A", "codes": ["A1", "B1"] },
+      "expect": { "errors": [{ "field": "codes[1]", "rule": "startsWith" }] }
+    },
+    {
+      "name": "a text that begins with a dollar sign is a text like any other",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking",
+      "data": { "prefix": "$low", "low": 5, "codes": ["$low-1", "B1"] },
+      "expect": { "errors": [{ "field": "codes[1]", "rule": "startsWith" }] }
+    },
+    {
+      "name": "a dot in the name of a property is part of the name",
+      "ask": "validateInstance", "domain": "bookings", "model": "Booking",
+      "data": { "geo.lat": "59.86", "geo": { "lat": 59.86 } },
+      "expect": { "errors": [{ "field": "geo.lat", "rule": "type" }] }
+    },
+    {
+      "name": "a reference holds a key of the other model",
+      "ask": "validateInstance", "domain": "shop", "model": "Order", "data": { "customer": "cus_4471" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a reference follows the rules of the key",
+      "ask": "validateInstance", "domain": "shop", "model": "Order", "data": { "customer": "4471" },
+      "expect": { "errors": [{ "field": "customer", "rule": "pattern" }] }
+    },
+    {
+      "name": "a reference is of the type of the key",
+      "ask": "validateInstance", "domain": "shop", "model": "Order", "data": { "customer": 4471 },
+      "expect": { "errors": [{ "field": "customer", "rule": "type" }] }
+    },
+    {
+      "name": "a required reference",
+      "ask": "validateInstance", "domain": "shop", "model": "Order", "data": {},
+      "expect": { "errors": [{ "field": "customer", "rule": "required" }] }
+    },
+    {
+      "name": "a reference to a key that is a reference itself: the rules of every key, and its own",
+      "ask": "validateInstance", "domain": "shop", "model": "Order",
+      "data": { "customer": "cus_4471", "account": "customer number 4471" },
+      "expect": {
+        "errors": [
+          { "field": "account", "rule": "pattern" },
+          { "field": "account", "rule": "maxLength" },
+          { "field": "account", "rule": "endsWith" }
+        ]
+      }
+    },
+    {
+      "name": "a list of references is checked element by element",
+      "ask": "validateInstance", "domain": "shop", "model": "Order",
+      "data": { "customer": "cus_4471", "products": [1, 0, 2.5, 1] },
+      "expect": {
+        "errors": [
+          { "field": "products", "rule": "unique" },
+          { "field": "products[1]", "rule": "positive" },
+          { "field": "products[2]", "rule": "type" }
+        ]
+      }
+    },
+    {
+      "name": "a rule of the key that names a sibling stays with the key",
+      "ask": "validateInstance", "domain": "shop", "model": "Order",
+      "data": { "customer": "cus_4471", "slot": "B7" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "the other rules of such a key come with the reference",
+      "ask": "validateInstance", "domain": "shop", "model": "Order",
+      "data": { "customer": "cus_4471", "slot": "b7" },
+      "expect": { "errors": [{ "field": "slot", "rule": "uppercase" }] }
+    },
+    {
+      "name": "a reference to a model with two keys follows the first",
+      "ask": "validateInstance", "domain": "shop", "model": "Order", "data": { "customer": "cus_4471", "seat": -7 },
+      "expect": { "errors": [{ "field": "seat", "rule": "positive" }] }
+    },
+    {
+      "name": "a reference to a model without a key follows its first property",
+      "ask": "validateInstance", "domain": "shop", "model": "Order",
+      "data": { "customer": "cus_4471", "opening": -7 },
+      "expect": { "errors": [{ "field": "opening", "rule": "positive" }] }
+    },
+    {
+      "name": "a reference to its own model",
+      "ask": "validateInstance", "domain": "shop", "model": "Order",
+      "data": { "customer": "cus_4471", "parent": 5 },
+      "expect": { "errors": [{ "field": "parent", "rule": "type" }] }
+    },
+    {
+      "name": "references that lead back to themselves hold a text without rules",
+      "ask": "validateInstance",
+      "domain": {
+        "name": "Loop",
+        "models": [
+          {
+            "name": "A",
+            "properties": [
+              { "name": "id", "type": "#B", "key": true, "rules": [{ "type": "minLength", "param": 5 }] }
+            ]
+          },
+          { "name": "B", "properties": [{ "name": "id", "type": "#A", "key": true }] },
+          {
+            "name": "C",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "#A", "rules": [{ "type": "uppercase" }] }
+            ]
+          }
+        ]
+      },
+      "model": "C", "data": { "a": "b" },
+      "expect": { "errors": [{ "field": "a", "rule": "uppercase" }] }
+    },
+    {
+      "name": "a field type gives its type and rules",
+      "ask": "validateInstance", "domain": "stock", "model": "Item", "data": { "sku": "abc-1" },
+      "expect": { "errors": [{ "field": "sku", "rule": "pattern" }, { "field": "sku", "rule": "endsWith" }] }
+    },
+    {
+      "name": "a field type that extends another has the rules of both",
+      "ask": "validateInstance", "domain": "stock", "model": "Item", "data": { "id": "ABC-12345" },
+      "expect": { "errors": [{ "field": "id", "rule": "maxLength" }] }
+    },
+    {
+      "name": "a field type that is a list",
+      "ask": "validateInstance", "domain": "stock", "model": "Item", "data": { "labels": ["ok", "x", "yes"] },
+      "expect": {
+        "errors": [{ "field": "labels", "rule": "range" }, { "field": "labels[1]", "rule": "minLength" }]
+      }
+    },
+    {
+      "name": "a field type that is a list does not take one value",
+      "ask": "validateInstance", "domain": "stock", "model": "Item", "data": { "labels": "ok" },
+      "expect": { "errors": [{ "field": "labels", "rule": "type" }] }
+    },
+    {
+      "name": "a list of a field type",
+      "ask": "validateInstance", "domain": "stock", "model": "Item", "data": { "sizes": [1, 2.5] },
+      "expect": { "errors": [{ "field": "sizes[1]", "rule": "type" }] }
+    },
+    {
+      "name": "a rule of a field type that only warns",
+      "ask": "validateInstance", "domain": "stock", "model": "Item", "data": { "price": 0 },
+      "expect": { "errors": [], "warnings": [{ "field": "price", "rule": "greaterThan" }] }
+    },
+    {
+      "name": "notNull twice, as a warning and as an error",
+      "ask": "validateInstance", "domain": "stock", "model": "Shelf", "data": { "id": "s1" },
+      "expect": {
+        "errors": [{ "field": "note", "rule": "notNull" }], "warnings": [{ "field": "note", "rule": "notNull" }]
+      }
+    },
+    {
+      "name": "values that keep the rules of their field types",
+      "ask": "validateInstance", "domain": "stock", "model": "Item",
+      "data": { "id": "ABC-12", "sku": "ABC-7", "labels": ["ab"], "sizes": [1], "price": 1 },
+      "expect": { "errors": [] }
+    }
+  ]
+}

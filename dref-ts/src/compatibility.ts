@@ -1,235 +1,297 @@
 import type {
   CompatibilityChange,
+  CompatibilitySeverity,
   DomainDocument,
   DomainModel,
+  DrefExtensions,
   DrefProperty,
   DrefRule,
-  Sensitivity
+  ExtensionJudge
 } from './types.js';
-import { isValidTtl, parseTtlSeconds, propertyIsImmutable, resolveModels } from './validator.js';
+import {
+  effectiveAuthority,
+  effectiveEphemeral,
+  getRules,
+  isEmbeddedValue,
+  propertyIsImmutable,
+  SENSITIVITIES
+} from './model.js';
+import { resolveModels } from './resolve.js';
+import { isFieldRef } from './rules.js';
+import { isValidTtl, parseTtlSeconds } from './validator.js';
+import { canonicalText, equalValues, hasText, isObject } from './values.js';
 
-const SENSITIVITY_LEVEL: Record<Sensitivity, number> = {
-  public: 0,
-  internal: 1,
-  personal: 2,
-  secret: 3
-};
+/** Adds a change to the list, with the place it is in. */
+type Report = (severity: CompatibilitySeverity, code: string, message: string, extension?: string) => void;
 
-export function diffCompatibility(before: DomainDocument, after: DomainDocument): CompatibilityChange[] {
+/**
+ * Compares two versions of a domain and lists what changed, each change with its severity
+ * (specification §5.4). What DRef cannot tell is `UNKNOWN`: a change in an extension. A caller
+ * who knows an extension judges it with a function, by the key of the extension.
+ */
+export function diffCompatibility(
+  before: DomainDocument,
+  after: DomainDocument,
+  judges: Record<string, ExtensionJudge> = {}
+): CompatibilityChange[] {
   const changes: CompatibilityChange[] = [];
-  const beforeModels = new Map<string, DomainModel>();
-  for (const m of resolveModels(before)) beforeModels.set(m.name, m);
-  const afterModels = new Map<string, DomainModel>();
-  for (const m of resolveModels(after)) afterModels.set(m.name, m);
+  const reportOn = (place: { model?: string; property?: string }): Report => (severity, code, message, extension) => {
+    changes.push({ severity, ...place, ...(extension === undefined ? {} : { extension }), code, message });
+  };
+  diffExtensions('The domain', before.extensions, after.extensions, judges, reportOn({}));
 
-  for (const bm of beforeModels.values()) {
-    const am = afterModels.get(bm.name);
+  const beforeModels = byName(resolveModels(before));
+  const afterModels = byName(resolveModels(after));
+  for (const [name, bm] of beforeModels) {
+    const report = reportOn({ model: name });
+    const am = afterModels.get(name);
     if (!am) {
-      changes.push({ severity: 'BREAKING', model: bm.name, code: 'modelRemoved', message: `Model '${bm.name}' was removed.` });
+      report('BREAKING', 'modelRemoved', `Model '${name}' was removed.`);
       continue;
     }
-    diffModel(bm, am, changes);
+    diffModel(bm, am, report);
+    diffExtensions(`Model '${name}'`, bm.extensions, am.extensions, judges, report);
+
+    const bProps = byName(bm.properties);
+    const aProps = byName(am.properties);
+    for (const [property, bp] of bProps) {
+      const reportProperty = reportOn({ model: name, property });
+      const label = `Property '${name}.${property}'`;
+      const ap = aProps.get(property);
+      if (!ap) {
+        reportProperty('BREAKING', 'propertyRemoved', `${label} was removed.`);
+        continue;
+      }
+      diffProperty(label, bm, am, bp, ap, reportProperty);
+      diffExtensions(label, bp.extensions, ap.extensions, judges, reportProperty);
+    }
+    for (const [property, ap] of aProps) {
+      if (bProps.has(property)) continue;
+      const reportProperty = reportOn({ model: name, property });
+      if (ap.required) reportProperty('BREAKING', 'requiredPropertyAdded', `Required property '${name}.${property}' was added.`);
+      else reportProperty('NON_BREAKING', 'propertyAdded', `Optional property '${name}.${property}' was added.`);
+    }
   }
-  for (const am of afterModels.values()) {
-    if (!beforeModels.has(am.name)) {
-      changes.push({ severity: 'NON_BREAKING', model: am.name, code: 'modelAdded', message: `Model '${am.name}' was added.` });
+  for (const name of afterModels.keys()) {
+    if (!beforeModels.has(name)) {
+      reportOn({ model: name })('NON_BREAKING', 'modelAdded', `Model '${name}' was added.`);
     }
   }
   return changes;
 }
 
+/** Whether what worked with the old version works with the new one: every change is `NON_BREAKING`, and none is unknown. */
 export function isDomainCompatible(changes: CompatibilityChange[]): boolean {
-  return !changes.some((c) => c.severity === 'BREAKING');
+  return changes.every((c) => c.severity === 'NON_BREAKING');
 }
 
-function diffModel(b: DomainModel, a: DomainModel, out: CompatibilityChange[]): void {
-  const m = b.name;
-  if ((b.scope ?? null) !== (a.scope ?? null)) {
-    out.push({ severity: 'BREAKING', model: m, code: 'modelScopeChanged', message: `Model '${m}' scope changed from '${b.scope ?? ''}' to '${a.scope ?? ''}'.` });
+/** By name; of two with one name, the first. */
+function byName<T extends { name: string }>(items: T[]): Map<string, T> {
+  const map = new Map<string, T>();
+  for (const item of items) if (!map.has(item.name)) map.set(item.name, item);
+  return map;
+}
+
+/** A text without the blanks around it; undefined for a blank one, which is none. */
+const textOf = (text: string | undefined): string | undefined => (hasText(text) ? text.trim() : undefined);
+
+function diffExtensions(
+  label: string,
+  before: DrefExtensions | undefined,
+  after: DrefExtensions | undefined,
+  judges: Record<string, ExtensionJudge>,
+  report: Report
+): void {
+  const old = before ?? {};
+  const now = after ?? {};
+  for (const key of new Set([...Object.keys(old), ...Object.keys(now)])) {
+    const was = Object.hasOwn(old, key) ? old[key] : undefined;
+    const is = Object.hasOwn(now, key) ? now[key] : undefined;
+    if (was !== undefined && is !== undefined && equalValues(was, is)) continue;
+    const verdict = Object.hasOwn(judges, key) ? judges[key](was, is) : undefined;
+    const severity = verdict === 'BREAKING' || verdict === 'NON_BREAKING' ? verdict : 'UNKNOWN';
+    const what = was === undefined ? 'was added' : is === undefined ? 'was removed' : 'changed';
+    report(severity, 'extensionChanged', `${label}: extension '${key}' ${what}.`, key);
+  }
+}
+
+function diffModel(b: DomainModel, a: DomainModel, report: Report): void {
+  const label = `Model '${b.name}'`;
+  if ((b.scope ?? '') !== (a.scope ?? '')) {
+    report('BREAKING', 'modelScopeChanged', `${label} scope changed from '${b.scope ?? ''}' to '${a.scope ?? ''}'.`);
   }
   const bAuth = b.authority ?? 'internal';
   const aAuth = a.authority ?? 'internal';
   if (bAuth !== aAuth) {
-    out.push({ severity: 'BREAKING', model: m, code: 'modelAuthorityChanged', message: `Model '${m}' authority changed from '${bAuth}' to '${aAuth}'.` });
+    report('BREAKING', 'modelAuthorityChanged', `${label} authority changed from '${bAuth}' to '${aAuth}'.`);
   }
-  const bTtl = b.ttl && isValidTtl(b.ttl) ? parseTtlSeconds(b.ttl) : null;
-  const aTtl = a.ttl && isValidTtl(a.ttl) ? parseTtlSeconds(a.ttl) : null;
-  if (bTtl !== aTtl) {
-    if (aTtl !== null && (bTtl === null || aTtl < bTtl)) {
-      out.push({ severity: 'BREAKING', model: m, code: 'ttlShortened', message: `Model '${m}' ttl shortened to ${a.ttl}.` });
-    } else {
-      out.push({ severity: 'NON_BREAKING', model: m, code: 'ttlLengthened', message: `Model '${m}' ttl lengthened.` });
-    }
+  // Without a ttl a record is kept for ever
+  const keptFor = (ttl: string | undefined): number => (isValidTtl(ttl) ? parseTtlSeconds(ttl) : Infinity);
+  if (keptFor(a.ttl) < keptFor(b.ttl)) {
+    report('BREAKING', 'ttlShortened', `${label} ttl shortened to ${a.ttl}.`);
+  } else if (keptFor(a.ttl) > keptFor(b.ttl)) {
+    report('NON_BREAKING', 'ttlLengthened', `${label} ttl lengthened.`);
   }
-  const bMin = b.count?.min ?? null;
-  const aMin = a.count?.min ?? null;
-  if (bMin !== aMin) {
-    out.push({
-      severity: aMin !== null && (bMin === null || aMin > bMin) ? 'BREAKING' : 'NON_BREAKING',
-      model: m,
-      code: aMin !== null && (bMin === null || aMin > bMin) ? 'countMinRaised' : 'countMinLowered',
-      message: `Model '${m}' count.min changed from ${bMin} to ${aMin}.`
-    });
-  }
-  const bMax = b.count?.max ?? null;
-  const aMax = a.count?.max ?? null;
-  if (bMax !== aMax) {
-    out.push({
-      severity: aMax !== null && (bMax === null || aMax < bMax) ? 'BREAKING' : 'NON_BREAKING',
-      model: m,
-      code: aMax !== null && (bMax === null || aMax < bMax) ? 'countMaxLowered' : 'countMaxRaised',
-      message: `Model '${m}' count.max changed from ${bMax} to ${aMax}.`
-    });
-  }
+
+  const bMin = b.count?.min ?? 0;
+  const aMin = a.count?.min ?? 0;
+  if (aMin > bMin) report('BREAKING', 'countMinRaised', `${label} count.min raised from ${bMin} to ${aMin}.`);
+  else if (aMin < bMin) report('NON_BREAKING', 'countMinLowered', `${label} count.min lowered from ${bMin} to ${aMin}.`);
+  const bMax = b.count?.max ?? Infinity;
+  const aMax = a.count?.max ?? Infinity;
+  if (aMax < bMax) report('BREAKING', 'countMaxLowered', `${label} count.max lowered from ${bMax} to ${aMax}.`);
+  else if (aMax > bMax) report('NON_BREAKING', 'countMaxRaised', `${label} count.max raised from ${bMax} to ${aMax}.`);
+
   if (!!b.deprecated !== !!a.deprecated) {
-    out.push({ severity: 'NON_BREAKING', model: m, code: a.deprecated ? 'modelDeprecated' : 'modelUndeprecated', message: `Model '${m}' deprecated changed.` });
+    report('NON_BREAKING', a.deprecated ? 'modelDeprecated' : 'modelUndeprecated', `${label} deprecated changed.`);
   }
-  if ((b.display?.trim() || null) !== (a.display?.trim() || null)) {
-    out.push({ severity: 'NON_BREAKING', model: m, code: 'modelDisplayChanged', message: `Model '${m}' display changed.` });
+  if (!!b.ephemeral !== !!a.ephemeral) {
+    if (a.ephemeral) report('BREAKING', 'modelMadeEphemeral', `${label} became ephemeral.`);
+    else report('NON_BREAKING', 'modelMadeDurable', `${label} became durable.`);
+  }
+  if (textOf(b.display) !== textOf(a.display)) {
+    report('NON_BREAKING', 'modelDisplayChanged', `${label} display changed.`);
+  }
+  if (textOf(b.description) !== textOf(a.description)) {
+    report('NON_BREAKING', 'modelDescriptionChanged', `${label} description changed.`);
   }
 
   const bMaps = new Set((b.mapsFrom ?? []).map((x) => x.name));
   const aMaps = new Set((a.mapsFrom ?? []).map((x) => x.name));
   for (const name of bMaps) {
-    if (!aMaps.has(name)) out.push({ severity: 'BREAKING', model: m, code: 'mappingRemoved', message: `Mapping '${name}' removed.` });
+    if (!aMaps.has(name)) report('BREAKING', 'mappingRemoved', `Mapping '${name}' removed.`);
   }
   for (const name of aMaps) {
-    if (!bMaps.has(name)) out.push({ severity: 'NON_BREAKING', model: m, code: 'mappingAdded', message: `Mapping '${name}' added.` });
-  }
-
-  const bProps = new Map((b.properties ?? []).map((p) => [p.name, p]));
-  const aProps = new Map((a.properties ?? []).map((p) => [p.name, p]));
-  for (const bp of bProps.values()) {
-    const ap = aProps.get(bp.name);
-    if (!ap) {
-      out.push({ severity: 'BREAKING', model: m, property: bp.name, code: 'propertyRemoved', message: `Property '${m}.${bp.name}' was removed.` });
-      continue;
-    }
-    diffProperty(b, a, bp, ap, out);
-  }
-  for (const ap of aProps.values()) {
-    if (!bProps.has(ap.name)) {
-      out.push({
-        severity: ap.required ? 'BREAKING' : 'NON_BREAKING',
-        model: m,
-        property: ap.name,
-        code: ap.required ? 'requiredPropertyAdded' : 'propertyAdded',
-        message: `${ap.required ? 'Required' : 'Optional'} property '${m}.${ap.name}' was added.`
-      });
-    }
+    if (!bMaps.has(name)) report('NON_BREAKING', 'mappingAdded', `Mapping '${name}' added.`);
   }
 }
 
-function diffProperty(bm: DomainModel, am: DomainModel, bp: DrefProperty, ap: DrefProperty, out: CompatibilityChange[]): void {
-  const m = bm.name;
-  const p = bp.name;
-  if (bp.type !== ap.type) {
-    out.push({ severity: 'BREAKING', model: m, property: p, code: 'propertyTypeChanged', message: `Property '${m}.${p}' type changed.` });
+function diffProperty(label: string, bm: DomainModel, am: DomainModel, bp: DrefProperty, ap: DrefProperty, report: Report): void {
+  // Two value models are of one type here: which one it is has a change of its own
+  const typeOf = (p: DrefProperty): string => (isEmbeddedValue(p.type) ? 'value' : p.type);
+  if (typeOf(bp) !== typeOf(ap)) {
+    report('BREAKING', 'propertyTypeChanged', `${label} type changed.`);
   }
-  if ((bp.referenceModelName ?? null) !== (ap.referenceModelName ?? null)) {
-    out.push({ severity: 'BREAKING', model: m, property: p, code: 'propertyReferenceChanged', message: `Property '${m}.${p}' reference target changed.` });
+  if (bp.referenceModelName !== ap.referenceModelName) {
+    report('BREAKING', 'propertyReferenceChanged', `${label} reference target changed.`);
+  }
+  if (bp.embeddedModelName !== ap.embeddedModelName) {
+    report('BREAKING', 'propertyEmbeddedValueChanged', `${label} value model changed.`);
   }
   if (!!bp.list !== !!ap.list) {
-    out.push({ severity: 'BREAKING', model: m, property: p, code: 'propertyListChanged', message: `Property '${m}.${p}' list flag changed.` });
+    report('BREAKING', 'propertyListChanged', `${label} list flag changed.`);
   }
   if (!!bp.key !== !!ap.key) {
-    out.push({ severity: 'BREAKING', model: m, property: p, code: 'propertyKeyChanged', message: `Property '${m}.${p}' key flag changed.` });
+    report('BREAKING', 'propertyKeyChanged', `${label} key flag changed.`);
   }
   if (!!bp.required !== !!ap.required) {
-    out.push({ severity: ap.required ? 'BREAKING' : 'NON_BREAKING', model: m, property: p, code: ap.required ? 'propertyMadeRequired' : 'propertyMadeOptional', message: `Property '${m}.${p}' required changed.` });
+    if (ap.required) report('BREAKING', 'propertyMadeRequired', `${label} became required.`);
+    else report('NON_BREAKING', 'propertyMadeOptional', `${label} became optional.`);
   }
   if (propertyIsImmutable(bp) !== propertyIsImmutable(ap)) {
-    out.push({ severity: propertyIsImmutable(ap) ? 'BREAKING' : 'NON_BREAKING', model: m, property: p, code: propertyIsImmutable(ap) ? 'propertyMadeImmutable' : 'propertyMadeMutable', message: `Property '${m}.${p}' immutability changed.` });
+    if (propertyIsImmutable(ap)) report('BREAKING', 'propertyMadeImmutable', `${label} became immutable.`);
+    else report('NON_BREAKING', 'propertyMadeMutable', `${label} became mutable.`);
   }
-  const bAuth = bp.authority ?? bm.authority ?? 'internal';
-  const aAuth = ap.authority ?? am.authority ?? 'internal';
-  if (bAuth !== aAuth) {
-    out.push({ severity: 'BREAKING', model: m, property: p, code: 'propertyAuthorityChanged', message: `Property '${m}.${p}' authority changed.` });
+  if (effectiveAuthority(bp, bm) !== effectiveAuthority(ap, am)) {
+    report('BREAKING', 'propertyAuthorityChanged', `${label} authority changed.`);
   }
-  const bSens = bp.sensitivity ?? 'internal';
-  const aSens = ap.sensitivity ?? 'internal';
-  if (bSens !== aSens) {
-    const stricter = SENSITIVITY_LEVEL[aSens] > SENSITIVITY_LEVEL[bSens];
-    out.push({ severity: stricter ? 'BREAKING' : 'NON_BREAKING', model: m, property: p, code: stricter ? 'sensitivityTightened' : 'sensitivityRelaxed', message: `Property '${m}.${p}' sensitivity changed.` });
+  const bEph = effectiveEphemeral(bp, bm);
+  const aEph = effectiveEphemeral(ap, am);
+  if (!bEph && aEph) {
+    report('BREAKING', 'propertyMadeEphemeral', `${label} became ephemeral.`);
+  } else if (bEph && !aEph) {
+    // The records stored so far do not have it
+    const missing = ap.required && bm.properties.some((p) => !effectiveEphemeral(p, bm));
+    report(missing ? 'BREAKING' : 'NON_BREAKING', 'propertyMadeDurable', `${label} became durable.`);
   }
+  const bSens = SENSITIVITIES.indexOf(bp.sensitivity ?? 'internal');
+  const aSens = SENSITIVITIES.indexOf(ap.sensitivity ?? 'internal');
+  if (aSens > bSens) report('BREAKING', 'sensitivityTightened', `${label} sensitivity raised to '${ap.sensitivity}'.`);
+  else if (aSens < bSens) report('NON_BREAKING', 'sensitivityRelaxed', `${label} sensitivity lowered from '${bp.sensitivity}'.`);
   if (!!bp.deprecated !== !!ap.deprecated) {
-    out.push({ severity: 'NON_BREAKING', model: m, property: p, code: ap.deprecated ? 'propertyDeprecated' : 'propertyUndeprecated', message: `Property '${m}.${p}' deprecated changed.` });
+    report('NON_BREAKING', ap.deprecated ? 'propertyDeprecated' : 'propertyUndeprecated', `${label} deprecated changed.`);
   }
-  const bAs = bp.relation?.as?.trim() || null;
-  const aAs = ap.relation?.as?.trim() || null;
-  if (bAs !== aAs) {
-    out.push({ severity: bAs ? 'BREAKING' : 'NON_BREAKING', model: m, property: p, code: bAs ? (aAs ? 'relationRenamed' : 'relationRemoved') : 'relationAdded', message: `Property '${m}.${p}' relation changed.` });
+  if (textOf(bp.unit) !== textOf(ap.unit)) {
+    report('NON_BREAKING', 'propertyUnitChanged', `${label} unit changed from '${bp.unit ?? ''}' to '${ap.unit ?? ''}'.`);
   }
-  const bInv = bp.relation?.inverse?.trim() || null;
-  const aInv = ap.relation?.inverse?.trim() || null;
-  if (bInv !== aInv) {
-    out.push({ severity: bInv ? 'BREAKING' : 'NON_BREAKING', model: m, property: p, code: bInv ? (aInv ? 'inverseRelationRenamed' : 'inverseRelationRemoved') : 'inverseRelationAdded', message: `Property '${m}.${p}' inverse relation changed.` });
-  }
-  diffRules(m, p, bp.rules ?? [], ap.rules ?? [], out);
+
+  const diffRelation = (what: string, code: string, was: string | undefined, is: string | undefined): void => {
+    if (was === is) return;
+    if (was === undefined) report('NON_BREAKING', `${code}Added`, `${label} ${what} '${is}' was added.`);
+    else if (is === undefined) report('BREAKING', `${code}Removed`, `${label} ${what} '${was}' was removed.`);
+    else report('BREAKING', `${code}Renamed`, `${label} ${what} was renamed from '${was}' to '${is}'.`);
+  };
+  diffRelation('relation', 'relation', textOf(bp.relation?.as), textOf(ap.relation?.as));
+  diffRelation('inverse relation', 'inverseRelation', textOf(bp.relation?.inverse), textOf(ap.relation?.inverse));
+
+  diffRules(label, getRules(bp), getRules(ap), report);
 }
 
-function diffRules(m: string, p: string, before: DrefRule[], after: DrefRule[], out: CompatibilityChange[]): void {
-  const bMap = new Map<string, DrefRule[]>();
-  for (const r of before) {
-    if (r.type === 'immutable') continue;
-    bMap.set(r.type, [...(bMap.get(r.type) ?? []), r]);
+/** A rule as it is compared: what says a default is left out. */
+interface ComparedRule {
+  type: string;
+  param: any;
+  warns: boolean;
+}
+
+/** The rules by their type. `immutable` is a marker, compared by itself. */
+function comparedRules(rules: DrefRule[]): Map<string, ComparedRule[]> {
+  const byType = new Map<string, ComparedRule[]>();
+  for (const { type, param, severity } of rules) {
+    if (type === 'immutable') continue;
+    // A range is its bounds, and starts at 0 without a min
+    const compared = type === 'range' && isObject(param) ? { min: param.min ?? 0, max: param.max } : (param ?? null);
+    byType.set(type, [...(byType.get(type) ?? []), { type, param: compared, warns: severity === 'warn' }]);
   }
-  const aMap = new Map<string, DrefRule[]>();
-  for (const r of after) {
-    if (r.type === 'immutable') continue;
-    aMap.set(r.type, [...(aMap.get(r.type) ?? []), r]);
-  }
-  for (const code of new Set([...bMap.keys(), ...aMap.keys()])) {
-    const br = bMap.get(code) ?? [];
-    const ar = aMap.get(code) ?? [];
-    if (br.length === 1 && ar.length === 1) {
-      const b = br[0];
-      const a = ar[0];
-      const bw = b.severity === 'warn';
-      const aw = a.severity === 'warn';
-      if (bw !== aw) {
-        out.push({ severity: aw ? 'NON_BREAKING' : 'BREAKING', model: m, property: p, code: aw ? 'ruleDemotedToWarn' : 'rulePromotedToError', message: `Rule '${code}' severity changed.` });
-      }
-      if (JSON.stringify(b.param) !== JSON.stringify(a.param)) {
-        if (aw) {
-          out.push({ severity: 'NON_BREAKING', model: m, property: p, code: 'ruleChanged', message: `Warning rule '${code}' changed.` });
-        } else {
-          const relaxed = isParamRelaxed(code, b.param, a.param);
-          out.push({ severity: relaxed ? 'NON_BREAKING' : 'BREAKING', model: m, property: p, code: relaxed ? 'ruleRelaxed' : 'ruleTightened', message: `Rule '${code}' ${relaxed ? 'relaxed' : 'tightened'}.` });
-        }
-      }
+  return byType;
+}
+
+function diffRules(label: string, before: DrefRule[], after: DrefRule[], report: Report): void {
+  const bRules = comparedRules(before);
+  const aRules = comparedRules(after);
+  const added = (r: ComparedRule) => report(r.warns ? 'NON_BREAKING' : 'BREAKING', 'ruleAdded', `${label}: rule '${r.type}' added.`);
+  const removed = (r: ComparedRule) => report('NON_BREAKING', 'ruleRemoved', `${label}: rule '${r.type}' removed.`);
+
+  for (const code of new Set([...bRules.keys(), ...aRules.keys()])) {
+    const br = bRules.get(code) ?? [];
+    const ar = aRules.get(code) ?? [];
+    if (br.length !== 1 || ar.length !== 1) {
+      const was = new Set(br.map(canonicalText));
+      const is = new Set(ar.map(canonicalText));
+      ar.filter((r) => !was.has(canonicalText(r))).forEach(added);
+      br.filter((r) => !is.has(canonicalText(r))).forEach(removed);
       continue;
     }
-    for (const r of ar) {
-      if (!br.some((x) => x.severity === r.severity && JSON.stringify(x.param) === JSON.stringify(r.param))) {
-        out.push({ severity: r.severity === 'warn' ? 'NON_BREAKING' : 'BREAKING', model: m, property: p, code: 'ruleAdded', message: `Rule '${code}' added.` });
-      }
-    }
-    for (const r of br) {
-      if (!ar.some((x) => x.severity === r.severity && JSON.stringify(x.param) === JSON.stringify(r.param))) {
-        out.push({ severity: 'NON_BREAKING', model: m, property: p, code: 'ruleRemoved', message: `Rule '${code}' removed.` });
-      }
-    }
+    const [b] = br;
+    const [a] = ar;
+    if (!b.warns && a.warns) report('NON_BREAKING', 'ruleDemotedToWarn', `${label}: rule '${code}' only warns now.`);
+    if (b.warns && !a.warns) report('BREAKING', 'rulePromotedToError', `${label}: rule '${code}' is an error now.`);
+    if (equalValues(b.param, a.param)) continue;
+    if (a.warns) report('NON_BREAKING', 'ruleChanged', `${label}: warning rule '${code}' changed.`);
+    else if (isParamRelaxed(code, b.param, a.param)) report('NON_BREAKING', 'ruleRelaxed', `${label}: rule '${code}' relaxed.`);
+    else report('BREAKING', 'ruleTightened', `${label}: rule '${code}' tightened.`);
   }
 }
 
+/** Whether a rule with its new parameter `a` accepts all it did with the old one, `b`. */
 function isParamRelaxed(code: string, b: any, a: any): boolean {
-  if (code === 'enum' && Array.isArray(b) && Array.isArray(a)) {
-    const as = new Set(a.map(String));
-    return b.every((v) => as.has(String(v)));
+  if (isFieldRef(b) || isFieldRef(a)) return false;
+  switch (code) {
+    case 'enum':
+      return Array.isArray(b) && Array.isArray(a) && b.every((v) => a.includes(v));
+    case 'range':
+      return isObject(b) && isObject(a) && a.min <= b.min && (a.max ?? Infinity) >= (b.max ?? Infinity);
+    case 'maxLength':
+    case 'lessThan':
+    case 'lessThanOrEqual':
+    case 'before':
+      return typeof a === typeof b && a >= b;
+    case 'minLength':
+    case 'greaterThan':
+    case 'greaterThanOrEqual':
+    case 'after':
+      return typeof a === typeof b && a <= b;
+    default:
+      return false;
   }
-  if (typeof b === 'number' && typeof a === 'number') {
-    if (code === 'maxLength' || code === 'lessThan' || code === 'lessThanOrEqual') return a >= b;
-    if (code === 'minLength' || code === 'greaterThan' || code === 'greaterThanOrEqual') return a <= b;
-  }
-  if (code === 'range' && b && a && typeof b === 'object' && typeof a === 'object') {
-    const minOk = a.min === undefined || (b.min !== undefined && a.min <= b.min);
-    const maxOk = a.max === undefined || (b.max !== undefined && a.max >= b.max);
-    return minOk && maxOk;
-  }
-  if (typeof b === 'string' && typeof a === 'string') {
-    if (code === 'before') return a >= b;
-    if (code === 'after') return a <= b;
-  }
-  return false;
 }

@@ -1,4 +1,5 @@
 import type {
+  DrefExtensions,
   DrefRule,
   DrefFieldType,
   DrefProperty,
@@ -14,7 +15,9 @@ import type {
   Transform,
   ValidationResult
 } from './types.js';
+import { EMBEDDED_VALUE_PREFIX, MODEL_REFERENCE_PREFIX, embeddedValueName, isEmbeddedValue } from './model.js';
 import { validateDomain } from './validator.js';
+import { isObject } from './values.js';
 
 /**
  * Framework-agnostic domain composer core: a plain (draft) state for a DRef
@@ -44,7 +47,9 @@ export interface ComposerField {
   sensitivity?: Sensitivity;
   unit?: string;
   deprecated?: boolean;
+  ephemeral?: boolean;
   immutable?: boolean;
+  extensions?: DrefExtensions;
   rules: ComposerRule[];
 }
 
@@ -81,6 +86,8 @@ export interface ComposerModel {
   description?: string;
   display?: string;
   deprecated?: boolean;
+  ephemeral?: boolean;
+  extensions?: DrefExtensions;
   mapsFrom: ComposerMapping[];
   properties: ComposerField[];
 }
@@ -99,6 +106,7 @@ export interface DomainDraft {
   fields: Record<string, DrefFieldType>;
   scopes: ComposerScope[];
   models: ComposerModel[];
+  extensions?: DrefExtensions;
 }
 
 export type DraftValidator = (doc: DomainDocument) => ValidationResult;
@@ -133,9 +141,16 @@ export function fromDocument(doc: DomainDocument): DomainDraft {
     description: doc.description ?? '',
     formats: doc.defaults?.formats ?? {},
     fields: doc.defaults?.fields ?? {},
-    scopes: (doc.scopes ?? []).map((s) => ({ name: s.name, description: s.description })),
+    scopes: (doc.scopes ?? []).map((s) => ({ name: s.name ?? '', description: s.description })),
     models: (doc.models ?? []).map(modelFromDocument),
+    ...extensionsOf(doc),
   };
+}
+
+/** A copy of the extensions, as they are: the document and the draft share nothing. An empty object is none. */
+function extensionsOf({ extensions }: { extensions?: DrefExtensions }): { extensions?: DrefExtensions } {
+  if (extensions == null || (isObject(extensions) && Object.keys(extensions).length === 0)) return {};
+  return { extensions: structuredClone(extensions) };
 }
 
 function modelFromDocument(m: DomainModel): ComposerModel {
@@ -148,6 +163,8 @@ function modelFromDocument(m: DomainModel): ComposerModel {
     description: m.description,
     display: m.display,
     deprecated: m.deprecated,
+    ephemeral: m.ephemeral,
+    ...extensionsOf(m),
     mapsFrom: (m.mapsFrom ?? []).map(mappingFromDocument),
     properties: (m.properties ?? []).map(propertyFromDocument),
   };
@@ -170,11 +187,13 @@ function propertyFromDocument(p: DrefProperty): ComposerField {
     authority: p.authority,
     description: p.description,
     ...(p.relation ? { relation: { ...p.relation } } : {}),
-    ...(p.searchable !== undefined ? { searchable: p.searchable } : {}),
+    ...(p.searchable != null ? { searchable: p.searchable } : {}),
     ...(p.sensitivity ? { sensitivity: p.sensitivity } : {}),
     ...(p.unit ? { unit: p.unit } : {}),
     ...(p.deprecated ? { deprecated: true } : {}),
+    ...(p.ephemeral != null ? { ephemeral: p.ephemeral } : {}),
     ...(p.immutable ? { immutable: true } : {}),
+    ...extensionsOf(p),
     rules: rulesList,
   };
 }
@@ -231,17 +250,18 @@ export function toDocument(
       if (m.description) model.description = m.description;
       if (m.display) model.display = m.display;
       if (m.deprecated) model.deprecated = true;
+      if (m.ephemeral != null) model.ephemeral = m.ephemeral;
       if (m.scope) model.scope = m.scope;
       if (m.authority) model.authority = m.authority;
       if (m.ttl) model.ttl = m.ttl as DomainModel['ttl'];
-      if (m.count && (m.count.min !== undefined || m.count.max !== undefined)) {
+      if (m.count && (m.count.min != null || m.count.max != null)) {
         model.count = { ...m.count };
       }
       if (m.mapsFrom.length > 0) model.mapsFrom = m.mapsFrom.map(mappingToDocument);
-      return model;
+      return Object.assign(model, extensionsOf(m));
     });
   }
-  return output;
+  return Object.assign(output, extensionsOf(draft));
 }
 
 function propertyToDocument(p: ComposerField): DrefProperty {
@@ -260,10 +280,12 @@ function propertyToDocument(p: ComposerField): DrefProperty {
     if (p.relation.inverseDescription?.trim()) rel.inverseDescription = p.relation.inverseDescription.trim();
     if (Object.keys(rel).length > 0) out.relation = rel;
   }
-  if (p.searchable !== undefined) out.searchable = p.searchable;
+  if (p.searchable != null) out.searchable = p.searchable;
   if (p.sensitivity) out.sensitivity = p.sensitivity;
   if (p.unit?.trim()) out.unit = p.unit.trim();
   if (p.deprecated) out.deprecated = true;
+  if (p.ephemeral != null) out.ephemeral = p.ephemeral;
+  Object.assign(out, extensionsOf(p));
   if (p.rules && p.rules.length > 0) {
     out.rules = p.rules.map(ruleToDocument);
   }
@@ -287,11 +309,11 @@ function mappingToDocument(m: ComposerMapping): MappingDefinition {
 }
 
 function fieldToDocument(f: ComposerMappingField): string | FieldMapping {
-  if (f.transform.length === 0 && f.to === undefined) {
+  if (f.transform.length === 0 && f.to == null) {
     return typeof f.from === 'string' ? f.from : { from: f.from };
   }
   const rule: FieldMapping = { from: f.from };
-  if (f.to !== undefined) rule.to = f.to;
+  if (f.to != null) rule.to = f.to;
   if (f.transform.length > 0) {
     rule.transform = f.transform.map((t): string | Transform =>
       t.param === undefined ? t.type : { type: t.type, param: t.param }
@@ -386,6 +408,21 @@ export function updateModel(
   patch: Partial<ComposerModel>
 ): DomainDraft {
   return withModel(draft, index, { ...draft.models[index], ...patch });
+}
+
+/** Renames the model and re-points every property that refers to it or holds its value. */
+export function renameModel(draft: DomainDraft, index: number, name: string): DomainDraft {
+  const previous = draft.models[index].name;
+  const renamed = updateModel(draft, index, { name });
+  // Where a name is used, the first model of that name is meant: a later one has nothing to re-point
+  if (!previous || draft.models.findIndex((m) => m.name === previous) !== index) return renamed;
+  const types = new Map([MODEL_REFERENCE_PREFIX, EMBEDDED_VALUE_PREFIX].map((prefix) => [prefix + previous, prefix + name]));
+  const models = renamed.models.map((m) =>
+    m.properties.some((p) => types.has(p.type))
+      ? { ...m, properties: m.properties.map((p) => ({ ...p, type: types.get(p.type) ?? p.type })) }
+      : m
+  );
+  return updateModels(renamed, models);
 }
 
 export function removeModel(draft: DomainDraft, index: number): DomainDraft {
@@ -628,6 +665,29 @@ export function removeMappingField(
       ...model.mapsFrom.slice(mappingIndex + 1),
     ],
   });
+}
+
+/** The most names {@link mappingTargets} gives: a designer's suggestions, not a list to read. */
+const MAX_MAPPING_TARGETS = 1000;
+
+/**
+ * The names a mapping of the model can write to: its properties and, as paths such as
+ * `address.city`, those inside the values it holds, all the way down.
+ */
+export function mappingTargets(draft: DomainDraft, modelIndex: number): string[] {
+  const targets = new Set<string>();
+  const inside = (model: ComposerModel, path: string, open: ComposerModel[]): void => {
+    for (const { name, type, list } of model.properties) {
+      if (targets.size >= MAX_MAPPING_TARGETS) return;
+      if (!name) continue;
+      targets.add(path + name);
+      const value = isEmbeddedValue(type) && !list ? draft.models.find((m) => m.name === embeddedValueName(type)) : undefined;
+      if (value && !open.includes(value)) inside(value, `${path}${name}.`, [...open, value]);
+    }
+  };
+  const model = draft.models[modelIndex];
+  if (model) inside(model, '', [model]);
+  return [...targets];
 }
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,4310 @@
+{
+  "about": "What changed between two versions of a domain, and whom it breaks (§5.4).",
+  "cases": [
+    {
+      "name": "the same document",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "expect": { "compatible": true, "changes": [] }
+    },
+    {
+      "name": "another order of keys, properties and models",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "tags", "type": "String", "list": true,
+                "rules": [{ "type": "range", "param": { "min": 1, "max": 5 } }]
+              },
+              { "name": "total", "type": "Number" }
+            ]
+          },
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "properties": [
+              { "type": "Number", "name": "total" },
+              {
+                "rules": [{ "param": { "max": 5, "min": 1 }, "type": "range" }], "list": true, "type": "String",
+                "name": "tags"
+              },
+              { "key": true, "type": "String", "name": "id" }
+            ],
+            "name": "Order"
+          }
+        ]
+      },
+      "expect": { "compatible": true, "changes": [] }
+    },
+    {
+      "name": "the same number written in another way",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "rules": [{ "type": "lessThan", "param": 10 }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "rules": [{ "type": "lessThan", "param": 10.0 }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "compatible": true, "changes": [] }
+    },
+    {
+      "name": "an attribute that says its default",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "rules": [{ "type": "positive" }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "authority": "internal", "deprecated": false, "ephemeral": false,
+            "count": { "min": 0 }, "extensions": {},
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "total", "type": "Number", "required": false, "key": false, "list": false,
+                "deprecated": false, "ephemeral": false, "authority": "internal", "sensitivity": "internal",
+                "rules": [{ "type": "positive", "severity": "error" }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": { "compatible": true, "changes": [] }
+    },
+    {
+      "name": "an attribute that no longer says its default",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "authority": "internal", "deprecated": false, "ephemeral": false,
+            "count": { "min": 0 }, "extensions": {},
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "total", "type": "Number", "required": false, "key": false, "list": false,
+                "deprecated": false, "ephemeral": false, "authority": "internal", "sensitivity": "internal",
+                "rules": [{ "type": "positive", "severity": "error" }]
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "rules": [{ "type": "positive" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "compatible": true, "changes": [] }
+    },
+    {
+      "name": "null for a parameter and blank texts are none",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "note", "type": "String", "rules": [{ "type": "trimmed" }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "", "description": " ",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "note", "type": "String", "unit": "", "rules": [{ "type": "trimmed", "param": null }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "compatible": true, "changes": [] }
+    },
+    {
+      "name": "blanks around a text",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{id}", "description": "An order.",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "weight", "type": "Number", "unit": "kg" }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": " {id} ", "description": "An order.\n",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "weight", "type": "Number", "unit": " kg" }
+            ]
+          }
+        ]
+      },
+      "expect": { "compatible": true, "changes": [] }
+    },
+    {
+      "name": "what is not compared",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders", "version": "1.0.0", "defaults": { "formats": { "dateTime": "iso8601" } },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "placedAt", "type": "DateTime", "description": "When it came in.", "searchable": false }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders", "version": "2.0.0", "description": "Orders of the shop.",
+        "defaults": { "formats": { "dateTime": "epoch" } }, "scopes": [{ "name": "sales" }],
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "placedAt", "type": "DateTime", "description": "When it was placed.", "searchable": true }
+            ]
+          }
+        ]
+      },
+      "expect": { "compatible": true, "changes": [] }
+    },
+    {
+      "name": "a model is removed",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": {
+        "compatible": false, "changes": [{ "severity": "BREAKING", "code": "modelRemoved", "model": "Order" }]
+      }
+    },
+    {
+      "name": "a model is added",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          { "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": {
+        "compatible": true, "changes": [{ "severity": "NON_BREAKING", "code": "modelAdded", "model": "Order" }]
+      }
+    },
+    {
+      "name": "a model changes its scope",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders", "scopes": [{ "name": "sales" }, { "name": "stock" }],
+        "models": [
+          { "name": "Order", "scope": "sales", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "after": {
+        "name": "Orders", "scopes": [{ "name": "sales" }, { "name": "stock" }],
+        "models": [
+          { "name": "Order", "scope": "stock", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": {
+        "compatible": false, "changes": [{ "severity": "BREAKING", "code": "modelScopeChanged", "model": "Order" }]
+      }
+    },
+    {
+      "name": "a model gets a scope",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders", "scopes": [{ "name": "sales" }, { "name": "stock" }],
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "after": {
+        "name": "Orders", "scopes": [{ "name": "sales" }, { "name": "stock" }],
+        "models": [
+          { "name": "Order", "scope": "sales", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": {
+        "compatible": false, "changes": [{ "severity": "BREAKING", "code": "modelScopeChanged", "model": "Order" }]
+      }
+    },
+    {
+      "name": "a model changes its authority, and so do the properties that follow it",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "authority": "internal",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "authority": "internal" }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "authority": "client",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "authority": "internal" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "modelAuthorityChanged", "model": "Order" },
+          { "severity": "BREAKING", "code": "propertyAuthorityChanged", "model": "Order", "property": "id" }
+        ]
+      }
+    },
+    {
+      "name": "ttl: shorter",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Order", "ttl": "1y", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          { "name": "Order", "ttl": "30d", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": {
+        "compatible": false, "changes": [{ "severity": "BREAKING", "code": "ttlShortened", "model": "Order" }]
+      }
+    },
+    {
+      "name": "ttl: set where there was none",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          { "name": "Order", "ttl": "10y", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": {
+        "compatible": false, "changes": [{ "severity": "BREAKING", "code": "ttlShortened", "model": "Order" }]
+      }
+    },
+    {
+      "name": "ttl: longer",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Order", "ttl": "48h", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          { "name": "Order", "ttl": "3d", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": {
+        "compatible": true, "changes": [{ "severity": "NON_BREAKING", "code": "ttlLengthened", "model": "Order" }]
+      }
+    },
+    {
+      "name": "ttl: removed",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Order", "ttl": "30d", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": {
+        "compatible": true, "changes": [{ "severity": "NON_BREAKING", "code": "ttlLengthened", "model": "Order" }]
+      }
+    },
+    {
+      "name": "ttl: the same duration in another unit",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Order", "ttl": "1M", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          { "name": "Order", "ttl": "30d", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "compatible": true, "changes": [] }
+    },
+    {
+      "name": "count: a higher min",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "count": { "min": 1 }, "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "count": { "min": 2 }, "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false, "changes": [{ "severity": "BREAKING", "code": "countMinRaised", "model": "Order" }]
+      }
+    },
+    {
+      "name": "count: a lower min",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "count": { "min": 1 }, "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "countMinLowered", "model": "Order" }]
+      }
+    },
+    {
+      "name": "count: a lower max",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "count": { "max": 10 },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "count": { "max": 5 }, "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false, "changes": [{ "severity": "BREAKING", "code": "countMaxLowered", "model": "Order" }]
+      }
+    },
+    {
+      "name": "count: a max where there was none",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "count": { "max": 1000 },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false, "changes": [{ "severity": "BREAKING", "code": "countMaxLowered", "model": "Order" }]
+      }
+    },
+    {
+      "name": "count: a higher max",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "count": { "max": 5 }, "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "count": { "max": 10 },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true, "changes": [{ "severity": "NON_BREAKING", "code": "countMaxRaised", "model": "Order" }]
+      }
+    },
+    {
+      "name": "count: a max that does not fit 32 bits",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "count": { "max": 4294967301 },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "count": { "max": 10 },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false, "changes": [{ "severity": "BREAKING", "code": "countMaxLowered", "model": "Order" }]
+      }
+    },
+    {
+      "name": "count: no max any more",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "count": { "max": 5 }, "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": {
+        "compatible": true, "changes": [{ "severity": "NON_BREAKING", "code": "countMaxRaised", "model": "Order" }]
+      }
+    },
+    {
+      "name": "a property called constructor is added",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "constructor", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [
+          { "severity": "NON_BREAKING", "code": "propertyAdded", "model": "Order", "property": "constructor" }
+        ]
+      }
+    },
+    {
+      "name": "a model is deprecated",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          { "name": "Order", "deprecated": true, "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "modelDeprecated", "model": "Order" }]
+      }
+    },
+    {
+      "name": "a model is no longer deprecated",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Order", "deprecated": true, "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "modelUndeprecated", "model": "Order" }]
+      }
+    },
+    {
+      "name": "the display of a model",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Order", "display": "{id}", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "Order {id}",
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "modelDisplayChanged", "model": "Order" }]
+      }
+    },
+    {
+      "name": "the description of a model",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "description": "What a customer buys.",
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "modelDescriptionChanged", "model": "Order" }]
+      }
+    },
+    {
+      "name": "a model becomes ephemeral, and so do the properties that follow it",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "ephemeral": true }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "ephemeral": true,
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "ephemeral": true }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "modelMadeEphemeral", "model": "Order" },
+          { "severity": "BREAKING", "code": "propertyMadeEphemeral", "model": "Order", "property": "id" }
+        ]
+      }
+    },
+    {
+      "name": "a model becomes durable, and so do the properties that follow it",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "ephemeral": true,
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "required": true }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "required": true }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [
+          { "severity": "NON_BREAKING", "code": "modelMadeDurable", "model": "Order" },
+          { "severity": "NON_BREAKING", "code": "propertyMadeDurable", "model": "Order", "property": "id" },
+          { "severity": "NON_BREAKING", "code": "propertyMadeDurable", "model": "Order", "property": "total" }
+        ]
+      }
+    },
+    {
+      "name": "a mapping is removed",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [{ "name": "Web shop", "fields": ["total"] }, { "name": "Old shop", "fields": ["total"] }],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "mapsFrom": [{ "name": "Web shop", "fields": ["total"] }],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false, "changes": [{ "severity": "BREAKING", "code": "mappingRemoved", "model": "Order" }]
+      }
+    },
+    {
+      "name": "a mapping is added",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "mapsFrom": [{ "name": "Web shop", "fields": ["total"] }],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [{ "name": "Web shop", "fields": ["total"] }, { "name": "New shop", "fields": ["total"] }],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true, "changes": [{ "severity": "NON_BREAKING", "code": "mappingAdded", "model": "Order" }]
+      }
+    },
+    {
+      "name": "a mapping gets another name",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "mapsFrom": [{ "name": "Web shop", "fields": ["total"] }],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "mapsFrom": [{ "name": "New shop", "fields": ["total"] }],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "mappingRemoved", "model": "Order" },
+          { "severity": "NON_BREAKING", "code": "mappingAdded", "model": "Order" }
+        ]
+      }
+    },
+    {
+      "name": "a property is removed",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "propertyRemoved", "model": "Order", "property": "total" }]
+      }
+    },
+    {
+      "name": "a required property is added",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "required": true }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "requiredPropertyAdded", "model": "Order", "property": "total" }
+        ]
+      }
+    },
+    {
+      "name": "an optional property is added",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "propertyAdded", "model": "Order", "property": "total" }]
+      }
+    },
+    {
+      "name": "another type",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Integer" }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "propertyTypeChanged", "model": "Order", "property": "total" }
+        ]
+      }
+    },
+    {
+      "name": "a field type with the same base is not another type",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders", "defaults": { "fields": { "amount": { "type": "Number" } } },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders", "defaults": { "fields": { "amount": { "type": "Number" } } },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "amount" }]
+          }
+        ]
+      },
+      "expect": { "compatible": true, "changes": [] }
+    },
+    {
+      "name": "one value becomes a list",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "tag", "type": "String" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "tag", "type": "String", "list": true }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "propertyListChanged", "model": "Order", "property": "tag" }]
+      }
+    },
+    {
+      "name": "a property becomes a key",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "number", "type": "String" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "number", "type": "String", "key": true }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "propertyKeyChanged", "model": "Order", "property": "number" }
+        ]
+      }
+    },
+    {
+      "name": "a property becomes required",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "required": true }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "propertyMadeRequired", "model": "Order", "property": "total" }
+        ]
+      }
+    },
+    {
+      "name": "a property becomes optional",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "required": true }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [
+          { "severity": "NON_BREAKING", "code": "propertyMadeOptional", "model": "Order", "property": "total" }
+        ]
+      }
+    },
+    {
+      "name": "a property becomes immutable",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "propertyMadeImmutable", "model": "Order", "property": "total" }
+        ]
+      }
+    },
+    {
+      "name": "a property becomes mutable",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [
+          { "severity": "NON_BREAKING", "code": "propertyMadeMutable", "model": "Order", "property": "total" }
+        ]
+      }
+    },
+    {
+      "name": "another authority",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "authority": "external" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "propertyAuthorityChanged", "model": "Order", "property": "total" }
+        ]
+      }
+    },
+    {
+      "name": "a higher sensitivity",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "note", "type": "String", "sensitivity": "public" }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "note", "type": "String" }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "sensitivityTightened", "model": "Order", "property": "note" }
+        ]
+      }
+    },
+    {
+      "name": "a lower sensitivity",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "note", "type": "String", "sensitivity": "secret" }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "note", "type": "String", "sensitivity": "personal" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [
+          { "severity": "NON_BREAKING", "code": "sensitivityRelaxed", "model": "Order", "property": "note" }
+        ]
+      }
+    },
+    {
+      "name": "a property is deprecated",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "note", "type": "String" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "note", "type": "String", "deprecated": true }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [
+          { "severity": "NON_BREAKING", "code": "propertyDeprecated", "model": "Order", "property": "note" }
+        ]
+      }
+    },
+    {
+      "name": "a property is no longer deprecated",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "note", "type": "String", "deprecated": true }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "note", "type": "String" }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [
+          { "severity": "NON_BREAKING", "code": "propertyUndeprecated", "model": "Order", "property": "note" }
+        ]
+      }
+    },
+    {
+      "name": "another unit",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "weight", "type": "Number", "unit": "kg" }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "weight", "type": "Number", "unit": "g" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [
+          { "severity": "NON_BREAKING", "code": "propertyUnitChanged", "model": "Order", "property": "weight" }
+        ]
+      }
+    },
+    {
+      "name": "a unit where there was none",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "weight", "type": "Number" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "weight", "type": "Number", "unit": "g" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [
+          { "severity": "NON_BREAKING", "code": "propertyUnitChanged", "model": "Order", "property": "weight" }
+        ]
+      }
+    },
+    {
+      "name": "a property becomes ephemeral",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "typing", "type": "Boolean" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "typing", "type": "Boolean", "ephemeral": true }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "propertyMadeEphemeral", "model": "Order", "property": "typing" }
+        ]
+      }
+    },
+    {
+      "name": "an optional property becomes durable",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "ephemeral": true }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [
+          { "severity": "NON_BREAKING", "code": "propertyMadeDurable", "model": "Order", "property": "total" }
+        ]
+      }
+    },
+    {
+      "name": "a required property becomes durable: the records stored so far lack it",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "ephemeral": true, "required": true }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "required": true }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "propertyMadeDurable", "model": "Order", "property": "total" }
+        ]
+      }
+    },
+    {
+      "name": "nothing changes for an ephemeral property that stays one",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "ephemeral": true },
+              { "name": "note", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "note", "type": "String" },
+              { "name": "total", "type": "Number", "ephemeral": true }
+            ]
+          }
+        ]
+      },
+      "expect": { "compatible": true, "changes": [] }
+    },
+    {
+      "name": "a text becomes a reference",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Buyer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "buyerId", "type": "String" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Buyer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "propertyReferenceChanged", "model": "Order", "property": "buyerId" }
+        ]
+      }
+    },
+    {
+      "name": "a reference to another model",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Buyer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer" }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Buyer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "buyerId", "type": "#Buyer" }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "propertyReferenceChanged", "model": "Order", "property": "buyerId" }
+        ]
+      }
+    },
+    {
+      "name": "relation: a name",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Buyer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer" }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Buyer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer", "relation": { "as": "buyer" } }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [
+          { "severity": "NON_BREAKING", "code": "relationAdded", "model": "Order", "property": "buyerId" }
+        ]
+      }
+    },
+    {
+      "name": "relation: another name",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Buyer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer", "relation": { "as": "buyer" } }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Buyer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer", "relation": { "as": "customer" } }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "relationRenamed", "model": "Order", "property": "buyerId" }]
+      }
+    },
+    {
+      "name": "relation: no name any more",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Buyer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer", "relation": { "as": "buyer" } }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Buyer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "relationRemoved", "model": "Order", "property": "buyerId" }]
+      }
+    },
+    {
+      "name": "relation: a name on the other side",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Buyer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer" }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Buyer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer", "relation": { "inverse": "orders" } }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [
+          { "severity": "NON_BREAKING", "code": "inverseRelationAdded", "model": "Order", "property": "buyerId" }
+        ]
+      }
+    },
+    {
+      "name": "relation: another name on the other side",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Buyer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer", "relation": { "inverse": "orders" } }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Buyer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer", "relation": { "inverse": "purchases" } }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "inverseRelationRenamed", "model": "Order", "property": "buyerId" }
+        ]
+      }
+    },
+    {
+      "name": "relation: no name on the other side any more",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Buyer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer", "relation": { "as": "buyer", "inverse": "orders" } }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Buyer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer", "relation": { "as": "buyer" } }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "inverseRelationRemoved", "model": "Order", "property": "buyerId" }
+        ]
+      }
+    },
+    {
+      "name": "a value of another model",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Place",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          { "name": "Spot", "properties": [{ "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }] },
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "to", "type": "@Place" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Place",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          { "name": "Spot", "properties": [{ "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }] },
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "to", "type": "@Spot" }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "propertyEmbeddedValueChanged", "model": "Order", "property": "to" }
+        ]
+      }
+    },
+    {
+      "name": "a value becomes a text",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Place",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          { "name": "Spot", "properties": [{ "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }] },
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "to", "type": "@Place" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Place",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          { "name": "Spot", "properties": [{ "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }] },
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "to", "type": "String" }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "propertyEmbeddedValueChanged", "model": "Order", "property": "to" },
+          { "severity": "BREAKING", "code": "propertyTypeChanged", "model": "Order", "property": "to" }
+        ]
+      }
+    },
+    {
+      "name": "a change inside a value model is one change, on that model",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Place",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "to", "type": "@Place" },
+              { "name": "from", "type": "@Place" }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "required": true, "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "to", "type": "@Place" },
+              { "name": "from", "type": "@Place" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "propertyMadeRequired", "model": "Place", "property": "city" }
+        ]
+      }
+    },
+    {
+      "name": "the sensitivity inside a value is not that of the property that holds it",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Place",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "to", "type": "@Place" },
+              { "name": "from", "type": "@Place" }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "sensitivity": "secret", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "to", "type": "@Place" },
+              { "name": "from", "type": "@Place" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "sensitivityTightened", "model": "Place", "property": "city" }
+        ]
+      }
+    },
+    {
+      "name": "a rule is added",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "it", "type": "String" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "email" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleAdded", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "a rule that only warns is added",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "it", "type": "String" }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "email", "severity": "warn" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleAdded", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "a rule is removed",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "email" }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "it", "type": "String" }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleRemoved", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "a warning becomes an error",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "email", "severity": "warn" }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "email" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "rulePromotedToError", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "an error becomes a warning",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "email" }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "email", "severity": "warn" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleDemotedToWarn", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "the parameter of a warning",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String", "rules": [{ "type": "maxLength", "param": 20, "severity": "warn" }]
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String", "rules": [{ "type": "maxLength", "param": 10, "severity": "warn" }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleChanged", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "a warning becomes an error and accepts less",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String", "rules": [{ "type": "maxLength", "param": 20, "severity": "warn" }]
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "maxLength", "param": 10 }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "rulePromotedToError", "model": "Order", "property": "it" },
+          { "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }
+        ]
+      }
+    },
+    {
+      "name": "an error becomes a warning with another parameter",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "maxLength", "param": 20 }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String", "rules": [{ "type": "maxLength", "param": 10, "severity": "warn" }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [
+          { "severity": "NON_BREAKING", "code": "ruleDemotedToWarn", "model": "Order", "property": "it" },
+          { "severity": "NON_BREAKING", "code": "ruleChanged", "model": "Order", "property": "it" }
+        ]
+      }
+    },
+    {
+      "name": "minLength: accepts less",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "minLength", "param": 2 }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "minLength", "param": 5 }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "minLength: accepts more",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "minLength", "param": 5 }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "minLength", "param": 2 }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleRelaxed", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "maxLength: accepts less",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "maxLength", "param": 20 }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "maxLength", "param": 10 }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "maxLength: accepts more",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "maxLength", "param": 10 }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "maxLength", "param": 20 }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleRelaxed", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "greaterThan: accepts less",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "greaterThan", "param": 0 }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "greaterThan", "param": 5 }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "greaterThan: accepts more",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "greaterThan", "param": 5 }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "greaterThan", "param": 0 }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleRelaxed", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "greaterThanOrEqual: accepts less",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "greaterThanOrEqual", "param": 0 }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "greaterThanOrEqual", "param": 5 }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "greaterThanOrEqual: accepts more",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "greaterThanOrEqual", "param": 5 }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "greaterThanOrEqual", "param": 0 }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleRelaxed", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "lessThan: accepts less",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "lessThan", "param": 20 }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "lessThan", "param": 10 }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "lessThan: accepts more",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "lessThan", "param": 10 }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "lessThan", "param": 20 }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleRelaxed", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "lessThanOrEqual: accepts less",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "lessThanOrEqual", "param": 20 }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "lessThanOrEqual", "param": 10 }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "lessThanOrEqual: accepts more",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "lessThanOrEqual", "param": 10 }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "lessThanOrEqual", "param": 20 }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleRelaxed", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "after: accepts less",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Date", "rules": [{ "type": "after", "param": "2026-01-01" }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Date", "rules": [{ "type": "after", "param": "2026-06-01" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "after: accepts more",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Date", "rules": [{ "type": "after", "param": "2026-06-01" }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Date", "rules": [{ "type": "after", "param": "2026-01-01" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleRelaxed", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "before: accepts less",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Date", "rules": [{ "type": "before", "param": "2026-12-01" }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Date", "rules": [{ "type": "before", "param": "2026-06-01" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "before: accepts more",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Date", "rules": [{ "type": "before", "param": "2026-06-01" }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Date", "rules": [{ "type": "before", "param": "2026-12-01" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleRelaxed", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "enum: accepts less",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "enum", "param": ["new", "paid", "sent"] }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "enum", "param": ["new", "paid"] }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "enum: accepts more",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "enum", "param": ["new", "paid"] }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "enum", "param": ["new", "paid", "sent"] }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleRelaxed", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "enum: one value is gone, others are new",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "enum", "param": ["new", "paid"] }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "enum", "param": ["new", "sent", "gone"] }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "enum: the same values in another order",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "enum", "param": ["new", "paid"] }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "enum", "param": ["paid", "new"] }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleRelaxed", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "after: compared as texts, a date comes before the same date with a time",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "DateTime", "rules": [{ "type": "after", "param": "2026-01-01" }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "DateTime", "rules": [{ "type": "after", "param": "2026-01-01T12:00:00Z" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "before: compared as texts, a date with a time comes after the date alone",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "DateTime", "rules": [{ "type": "before", "param": "2026-01-01" }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "DateTime", "rules": [{ "type": "before", "param": "2026-01-01T12:00:00Z" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleRelaxed", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "range: a lower max",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String", "list": true,
+                "rules": [{ "type": "range", "param": { "min": 1, "max": 5 } }]
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String", "list": true,
+                "rules": [{ "type": "range", "param": { "min": 1, "max": 3 } }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "range: a min where there was none",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String", "list": true, "rules": [{ "type": "range", "param": { "max": 5 } }]
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String", "list": true,
+                "rules": [{ "type": "range", "param": { "min": 1, "max": 5 } }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "range: without a min it starts at 0",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String", "list": true, "rules": [{ "type": "range", "param": { "max": 5 } }]
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String", "list": true,
+                "rules": [{ "type": "range", "param": { "min": 0, "max": 5 } }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": { "compatible": true, "changes": [] }
+    },
+    {
+      "name": "range: wider on one side, narrower on the other",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String", "list": true,
+                "rules": [{ "type": "range", "param": { "min": 1, "max": 5 } }]
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String", "list": true,
+                "rules": [{ "type": "range", "param": { "min": 2, "max": 9 } }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "range: no max any more",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String", "list": true,
+                "rules": [{ "type": "range", "param": { "min": 1, "max": 5 } }]
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String", "list": true, "rules": [{ "type": "range", "param": { "min": 1 } }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleRelaxed", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "range: wider on both sides",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String", "list": true,
+                "rules": [{ "type": "range", "param": { "min": 2, "max": 5 } }]
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String", "list": true,
+                "rules": [{ "type": "range", "param": { "min": 1, "max": 9 } }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleRelaxed", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "pattern: whether another one accepts more cannot be told",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "pattern", "param": "^[a-z]+$" }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "pattern", "param": "^[a-z0-9]+$" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "multipleOf: not compared, so it counts as tightened",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "multipleOf", "param": 4 }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "Number", "rules": [{ "type": "multipleOf", "param": 2 }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "a parameter becomes a reference to a sibling",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "low", "type": "Number" },
+              { "name": "other", "type": "Number" },
+              { "name": "it", "type": "Number", "rules": [{ "type": "greaterThan", "param": 5 }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "low", "type": "Number" },
+              { "name": "other", "type": "Number" },
+              { "name": "it", "type": "Number", "rules": [{ "type": "greaterThan", "param": "$low" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "a reference to a sibling becomes a number",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "low", "type": "Number" },
+              { "name": "other", "type": "Number" },
+              { "name": "it", "type": "Number", "rules": [{ "type": "greaterThan", "param": "$low" }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "low", "type": "Number" },
+              { "name": "other", "type": "Number" },
+              { "name": "it", "type": "Number", "rules": [{ "type": "greaterThan", "param": 0 }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "a reference to another sibling, even one that sorts before it",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String" },
+              { "name": "b", "type": "String" },
+              { "name": "it", "type": "Date", "rules": [{ "type": "after", "param": "$b" }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String" },
+              { "name": "b", "type": "String" },
+              { "name": "it", "type": "Date", "rules": [{ "type": "after", "param": "$a" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleTightened", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "a second rule of the same type is added",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "pattern", "param": "a" }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String",
+                "rules": [{ "type": "pattern", "param": "a" }, { "type": "pattern", "param": "b" }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "ruleAdded", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "one of two rules of the same type is removed",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String",
+                "rules": [{ "type": "pattern", "param": "a" }, { "type": "pattern", "param": "b" }]
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "pattern", "param": "b" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "ruleRemoved", "model": "Order", "property": "it" }]
+      }
+    },
+    {
+      "name": "one of two rules of the same type changes",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String",
+                "rules": [{ "type": "pattern", "param": "a" }, { "type": "pattern", "param": "b" }]
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String",
+                "rules": [{ "type": "pattern", "param": "c" }, { "type": "pattern", "param": "a" }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "ruleAdded", "model": "Order", "property": "it" },
+          { "severity": "NON_BREAKING", "code": "ruleRemoved", "model": "Order", "property": "it" }
+        ]
+      }
+    },
+    {
+      "name": "two rules of the same type in another order",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String",
+                "rules": [{ "type": "pattern", "param": "a" }, { "type": "pattern", "param": "b" }]
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "it", "type": "String",
+                "rules": [
+                  { "type": "pattern", "param": "b", "severity": "error" },
+                  { "type": "pattern", "param": "a" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": { "compatible": true, "changes": [] }
+    },
+    {
+      "name": "a rule that is there twice counts once",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "trimmed" }, { "type": "trimmed" }] }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "it", "type": "String", "rules": [{ "type": "trimmed" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "compatible": true, "changes": [] }
+    },
+    {
+      "name": "a rule of a field type is reported on each property that has it",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders", "defaults": { "fields": { "sku": { "type": "String" } } },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "sku", "type": "sku" },
+              { "name": "oldSku", "type": "sku" }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "defaults": { "fields": { "sku": { "type": "String", "rules": [{ "type": "uppercase" }] } } },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "sku", "type": "sku" },
+              { "name": "oldSku", "type": "sku" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "ruleAdded", "model": "Order", "property": "sku" },
+          { "severity": "BREAKING", "code": "ruleAdded", "model": "Order", "property": "oldSku" }
+        ]
+      }
+    },
+    {
+      "name": "a first property that becomes the key gives its references nothing new",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [{ "name": "id", "type": "String", "rules": [{ "type": "trimmed" }] }]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer" }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [{ "name": "id", "type": "String", "key": true, "rules": [{ "type": "trimmed" }] }]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "propertyKeyChanged", "model": "Customer", "property": "id" }]
+      }
+    },
+    {
+      "name": "a rule of a key is reported on the references to it too",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true, "rules": [{ "type": "maxLength", "param": 10 }] }
+            ]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer" }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true, "rules": [{ "type": "maxLength", "param": 20 }] }
+            ]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [
+          { "severity": "NON_BREAKING", "code": "ruleRelaxed", "model": "Customer", "property": "id" },
+          { "severity": "NON_BREAKING", "code": "ruleRelaxed", "model": "Order", "property": "buyerId" }
+        ]
+      }
+    },
+    {
+      "name": "an extension changes on the domain",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders", "extensions": { "acme.storage": { "table": "orders" } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "after": {
+        "name": "Orders", "extensions": { "acme.storage": { "table": "purchases" } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "UNKNOWN", "code": "extensionChanged", "extension": "acme.storage" }]
+      }
+    },
+    {
+      "name": "an extension changes on the model",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "table": "orders" } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "table": "purchases" } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "UNKNOWN", "code": "extensionChanged", "model": "Order", "extension": "acme.storage" }
+        ]
+      }
+    },
+    {
+      "name": "an extension changes on the property",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              {
+                "name": "id", "type": "String", "key": true,
+                "extensions": { "acme.storage": { "table": "orders" } }
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              {
+                "name": "id", "type": "String", "key": true,
+                "extensions": { "acme.storage": { "table": "purchases" } }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          {
+            "severity": "UNKNOWN", "code": "extensionChanged", "model": "Order", "property": "id",
+            "extension": "acme.storage"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an extension is added",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "table": "orders" } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "UNKNOWN", "code": "extensionChanged", "model": "Order", "extension": "acme.storage" }
+        ]
+      }
+    },
+    {
+      "name": "an extension is removed",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "table": "orders" } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "UNKNOWN", "code": "extensionChanged", "model": "Order", "extension": "acme.storage" }
+        ]
+      }
+    },
+    {
+      "name": "an empty block is an extension",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Order", "extensions": {}, "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": {} },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "UNKNOWN", "code": "extensionChanged", "model": "Order", "extension": "acme.storage" }
+        ]
+      }
+    },
+    {
+      "name": "each extension is a change of its own",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "extensions": { "acme.storage": { "table": "a" }, "acme.web": { "path": "/a" }, "acme.mail": {} },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "extensions": { "acme.storage": { "table": "b" }, "acme.web": { "path": "/b" }, "acme.mail": {} },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "UNKNOWN", "code": "extensionChanged", "model": "Order", "extension": "acme.storage" },
+          { "severity": "UNKNOWN", "code": "extensionChanged", "model": "Order", "extension": "acme.web" }
+        ]
+      }
+    },
+    {
+      "name": "an extension with another order of keys is the same",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "extensions": { "acme.storage": { "table": "orders", "size": { "min": 1, "max": 5 } }, "acme.web": {} },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "extensions": {
+              "acme.web": {}, "acme.storage": { "size": { "max": 5.0, "min": 1 }, "table": "orders" }
+            },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": { "compatible": true, "changes": [] }
+    },
+    {
+      "name": "the order of a list in an extension counts",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "columns": ["a", "b"] } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "columns": ["b", "a"] } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "UNKNOWN", "code": "extensionChanged", "model": "Order", "extension": "acme.storage" }
+        ]
+      }
+    },
+    {
+      "name": "null in an extension is not the same as nothing",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "table": null } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": {} },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "UNKNOWN", "code": "extensionChanged", "model": "Order", "extension": "acme.storage" }
+        ]
+      }
+    },
+    {
+      "name": "an empty list in an extension is not an empty object",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "indexes": [] } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "indexes": {} } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "UNKNOWN", "code": "extensionChanged", "model": "Order", "extension": "acme.storage" }
+        ]
+      }
+    },
+    {
+      "name": "a model that is added is one change, whatever it holds",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Invoice", "ttl": "30d", "extensions": { "acme.storage": { "table": "invoices" } },
+            "mapsFrom": [{ "name": "Web shop", "fields": ["id"] }],
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "total", "type": "Number", "unit": "EUR",
+                "extensions": { "acme.storage": { "table": "totals" } }, "rules": [{ "type": "positive" }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true, "changes": [{ "severity": "NON_BREAKING", "code": "modelAdded", "model": "Invoice" }]
+      }
+    },
+    {
+      "name": "a model that is removed is one change, whatever it holds",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Invoice", "ttl": "30d", "extensions": { "acme.storage": { "table": "invoices" } },
+            "mapsFrom": [{ "name": "Web shop", "fields": ["id"] }],
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "total", "type": "Number", "unit": "EUR",
+                "extensions": { "acme.storage": { "table": "totals" } }, "rules": [{ "type": "positive" }]
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": {
+        "compatible": false, "changes": [{ "severity": "BREAKING", "code": "modelRemoved", "model": "Invoice" }]
+      }
+    },
+    {
+      "name": "a property that is added is one change, whatever it holds",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "total", "type": "Number", "unit": "EUR",
+                "extensions": { "acme.storage": { "table": "totals" } }, "rules": [{ "type": "positive" }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": [{ "severity": "NON_BREAKING", "code": "propertyAdded", "model": "Order", "property": "total" }]
+      }
+    },
+    {
+      "name": "a property that is removed is one change, whatever it holds",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "total", "type": "Number", "unit": "EUR",
+                "extensions": { "acme.storage": { "table": "totals" } }, "rules": [{ "type": "positive" }]
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "propertyRemoved", "model": "Order", "property": "total" }]
+      }
+    },
+    {
+      "name": "a judge that finds an extension unchanged where it matters",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "table": "orders", "index": 1 } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "table": "orders", "index": 2 } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "judges": { "acme.storage": { "same": "table" } },
+      "expect": {
+        "compatible": true,
+        "changes": [
+          { "severity": "NON_BREAKING", "code": "extensionChanged", "model": "Order", "extension": "acme.storage" }
+        ]
+      }
+    },
+    {
+      "name": "a judge that finds a breaking change",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              {
+                "name": "id", "type": "String", "key": true,
+                "extensions": { "acme.storage": { "table": "orders", "index": 1 } }
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              {
+                "name": "id", "type": "String", "key": true,
+                "extensions": { "acme.storage": { "table": "purchases", "index": 1 } }
+              }
+            ]
+          }
+        ]
+      },
+      "judges": { "acme.storage": { "same": "table" } },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          {
+            "severity": "BREAKING", "code": "extensionChanged", "model": "Order", "property": "id",
+            "extension": "acme.storage"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a judge is asked about a block that is added",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "after": {
+        "name": "Orders", "extensions": { "acme.storage": { "table": "orders", "index": 1 } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "judges": { "acme.storage": { "same": "table" } },
+      "expect": {
+        "compatible": false,
+        "changes": [{ "severity": "BREAKING", "code": "extensionChanged", "extension": "acme.storage" }]
+      }
+    },
+    {
+      "name": "a judge is asked about a block that is removed",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "index": 1 } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "judges": { "acme.storage": { "same": "table" } },
+      "expect": {
+        "compatible": true,
+        "changes": [
+          { "severity": "NON_BREAKING", "code": "extensionChanged", "model": "Order", "extension": "acme.storage" }
+        ]
+      }
+    },
+    {
+      "name": "a judge answers for its own key only",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "table": "a" }, "acme.web": { "path": "/a" } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "table": "b" }, "acme.web": { "path": "/b" } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "judges": { "acme.storage": { "answer": "NON_BREAKING" } },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "NON_BREAKING", "code": "extensionChanged", "model": "Order", "extension": "acme.storage" },
+          { "severity": "UNKNOWN", "code": "extensionChanged", "model": "Order", "extension": "acme.web" }
+        ]
+      }
+    },
+    {
+      "name": "any other answer leaves the change unknown",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "table": "a" } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "table": "b" } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "judges": { "acme.storage": { "answer": "MAYBE" } },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "UNKNOWN", "code": "extensionChanged", "model": "Order", "extension": "acme.storage" }
+        ]
+      }
+    },
+    {
+      "name": "a judge is not asked about a model that is added",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Invoice", "ttl": "30d", "extensions": { "acme.storage": { "table": "invoices" } },
+            "mapsFrom": [{ "name": "Web shop", "fields": ["id"] }],
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "total", "type": "Number", "unit": "EUR",
+                "extensions": { "acme.storage": { "table": "totals" } }, "rules": [{ "type": "positive" }]
+              }
+            ]
+          }
+        ]
+      },
+      "judges": { "acme.storage": { "answer": "BREAKING" } },
+      "expect": {
+        "compatible": true, "changes": [{ "severity": "NON_BREAKING", "code": "modelAdded", "model": "Invoice" }]
+      }
+    },
+    {
+      "name": "a judge is not asked when nothing changed",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "table": "a" } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "table": "a" } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "judges": { "acme.storage": { "answer": "BREAKING" } },
+      "expect": { "compatible": true, "changes": [] }
+    },
+    {
+      "name": "several changes at once",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "table": "a" } },
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number" },
+              { "name": "note", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "acme.storage": { "table": "b" } },
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number", "required": true },
+              { "name": "comment", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          { "severity": "BREAKING", "code": "propertyMadeRequired", "model": "Order", "property": "total" },
+          { "severity": "BREAKING", "code": "propertyRemoved", "model": "Order", "property": "note" },
+          { "severity": "NON_BREAKING", "code": "propertyAdded", "model": "Order", "property": "comment" },
+          { "severity": "UNKNOWN", "code": "extensionChanged", "model": "Order", "extension": "acme.storage" }
+        ]
+      }
+    }
+  ]
+}

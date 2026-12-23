@@ -1,0 +1,1465 @@
+{
+  "about": "Applying a mapping (§6): names, paths into values and every transform but custom, which needs code.",
+  "domains": {
+    "orders": {
+      "name": "Orders", "defaults": { "formats": { "date": "YYYY/MM/DD", "dateTime": "epoch" } },
+      "models": [
+        {
+          "name": "Spot",
+          "properties": [
+            { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] },
+            { "name": "y", "type": "Number", "rules": [{ "type": "immutable" }] }
+          ]
+        },
+        {
+          "name": "Place",
+          "properties": [
+            { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+            { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+            { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] },
+            { "name": "since", "type": "Date", "rules": [{ "type": "immutable" }] }
+          ]
+        },
+        {
+          "name": "Order",
+          "mapsFrom": [
+            { "name": "a name alone copies a field as it is", "fields": ["id", "tags", "note"] },
+            {
+              "name": "a field with another name",
+              "fields": [{ "from": "order_id", "to": "id" }, { "from": "note" }]
+            },
+            { "name": "a field that is not in the payload", "fields": ["id", "note"] },
+            {
+              "name": "steps are applied from left to right",
+              "fields": [
+                {
+                  "from": "ref", "to": "id",
+                  "transform": [
+                    { "type": "stripPrefix", "param": "pi_" },
+                    "upperCase",
+                    { "type": "suffix", "param": "!" }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "several sources become one text",
+              "fields": [
+                {
+                  "from": ["firstName", "lastName"], "to": "fullName",
+                  "transform": [{ "type": "join", "param": " " }]
+                }
+              ]
+            },
+            {
+              "name": "sources that are absent or null are skipped",
+              "fields": [
+                {
+                  "from": ["firstName", "middleName", "lastName"], "to": "fullName",
+                  "transform": [{ "type": "join", "param": " " }]
+                }
+              ]
+            },
+            {
+              "name": "several sources without a step are a list",
+              "fields": [{ "from": ["a", "b", "c"], "to": "tags" }]
+            },
+            {
+              "name": "several sources of which none is there",
+              "fields": [
+                {
+                  "from": ["a", "b"], "to": "note",
+                  "transform": [{ "type": "join", "param": " " }, { "type": "default", "param": "none" }]
+                }
+              ]
+            },
+            {
+              "name": "a flat payload fills a value",
+              "fields": [
+                { "from": "shipping_street", "to": "address.street" },
+                { "from": "shipping_city", "to": "address.city" }
+              ]
+            },
+            {
+              "name": "a value inside a value",
+              "fields": [
+                { "from": "x", "to": "address.spot.x" },
+                { "from": "city", "to": "address.city" },
+                { "from": "y", "to": "address.spot.y" }
+              ]
+            },
+            {
+              "name": "nothing is written inside a value for a field that is not there",
+              "fields": [{ "from": "street", "to": "address.street" }, { "from": "city", "to": "address.city" }]
+            },
+            {
+              "name": "a payload without an address leaves the value unset",
+              "fields": [
+                "id",
+                { "from": "street", "to": "address.street" },
+                { "from": "city", "to": "address.city" }
+              ]
+            },
+            {
+              "name": "an empty text is written inside a value",
+              "fields": [{ "from": "city", "to": "address.city" }]
+            },
+            {
+              "name": "a default is written inside a value",
+              "fields": [
+                { "from": "city", "to": "address.city", "transform": [{ "type": "default", "param": "Uppsala" }] }
+              ]
+            },
+            {
+              "name": "a path adds to a value that was copied whole",
+              "fields": ["address", { "from": "city", "to": "address.city" }]
+            },
+            {
+              "name": "a value that was copied whole replaces what a path wrote",
+              "fields": [{ "from": "city", "to": "address.city" }, "address"]
+            },
+            {
+              "name": "what is there and is not an object is replaced",
+              "fields": ["address", { "from": "city", "to": "address.city" }]
+            },
+            {
+              "name": "a source is a whole name, not a path",
+              "fields": [{ "from": "shipping.city", "to": "address.city" }]
+            },
+            {
+              "name": "a name alone with a dot: a whole name in the payload, a path in the model",
+              "fields": ["address.city"]
+            },
+            {
+              "name": "a property whose own name has a dot is no path",
+              "fields": [{ "from": "to", "to": "ship.to" }]
+            },
+            {
+              "name": "several sources into a value",
+              "fields": [
+                {
+                  "from": ["street", "number"], "to": "address.street",
+                  "transform": [{ "type": "join", "param": " " }]
+                }
+              ]
+            },
+            { "name": "a field called constructor that is not in the payload", "fields": ["id", "constructor"] },
+            {
+              "name": "a path into a value called constructor",
+              "fields": [{ "from": "city", "to": "constructor.city" }]
+            },
+            {
+              "name": "a date inside a value has the format of its own type",
+              "fields": [
+                {
+                  "from": "since", "to": "address.since",
+                  "transform": [{ "type": "formatDate", "param": "DD/MM/YYYY" }]
+                }
+              ]
+            }
+          ],
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "fullName", "type": "String" },
+            { "name": "note", "type": "String" },
+            { "name": "tags", "type": "String", "list": true },
+            { "name": "address", "type": "@Place" },
+            { "name": "ship.to", "type": "String" },
+            { "name": "constructor", "type": "@Place" }
+          ]
+        }
+      ]
+    },
+    "transforms": {
+      "name": "Rows",
+      "models": [
+        {
+          "name": "Row",
+          "mapsFrom": [
+            {
+              "name": "lowerCase to note",
+              "fields": [{ "from": "v", "to": "note", "transform": [{ "type": "lowerCase" }] }]
+            },
+            {
+              "name": "upperCase to note",
+              "fields": [{ "from": "v", "to": "note", "transform": [{ "type": "upperCase" }] }]
+            },
+            { "name": "trim to note", "fields": [{ "from": "v", "to": "note", "transform": [{ "type": "trim" }] }] },
+            {
+              "name": "prefix \"sub_\" to note",
+              "fields": [{ "from": "v", "to": "note", "transform": [{ "type": "prefix", "param": "sub_" }] }]
+            },
+            {
+              "name": "suffix \"@example.com\" to note",
+              "fields": [
+                { "from": "v", "to": "note", "transform": [{ "type": "suffix", "param": "@example.com" }] }
+              ]
+            },
+            {
+              "name": "stripPrefix \"pi_\" to note",
+              "fields": [{ "from": "v", "to": "note", "transform": [{ "type": "stripPrefix", "param": "pi_" }] }]
+            },
+            {
+              "name": "stripSuffix \".json\" to note",
+              "fields": [{ "from": "v", "to": "note", "transform": [{ "type": "stripSuffix", "param": ".json" }] }]
+            },
+            {
+              "name": "replace {\"pattern\":\".\",\"replacement\":\"-\"} to note",
+              "fields": [
+                {
+                  "from": "v", "to": "note",
+                  "transform": [{ "type": "replace", "param": { "pattern": ".", "replacement": "-" } }]
+                }
+              ]
+            },
+            {
+              "name": "replace {\"pattern\":\"-\",\"replacement\":\"$1\"} to note",
+              "fields": [
+                {
+                  "from": "v", "to": "note",
+                  "transform": [{ "type": "replace", "param": { "pattern": "-", "replacement": "$1" } }]
+                }
+              ]
+            },
+            {
+              "name": "replace {\"pattern\":\"-\"} to note",
+              "fields": [
+                { "from": "v", "to": "note", "transform": [{ "type": "replace", "param": { "pattern": "-" } }] }
+              ]
+            },
+            {
+              "name": "substring {\"end\":2} to note",
+              "fields": [
+                { "from": "v", "to": "note", "transform": [{ "type": "substring", "param": { "end": 2 } }] }
+              ]
+            },
+            {
+              "name": "substring {\"end\":3} to note",
+              "fields": [
+                { "from": "v", "to": "note", "transform": [{ "type": "substring", "param": { "end": 3 } }] }
+              ]
+            },
+            {
+              "name": "substring {\"start\":4294967296,\"end\":4294967299} to note",
+              "fields": [
+                {
+                  "from": "v", "to": "note",
+                  "transform": [{ "type": "substring", "param": { "start": 4294967296, "end": 4294967299 } }]
+                }
+              ]
+            },
+            {
+              "name": "substring {\"start\":1,\"end\":3} to note",
+              "fields": [
+                {
+                  "from": "v", "to": "note",
+                  "transform": [{ "type": "substring", "param": { "start": 1, "end": 3 } }]
+                }
+              ]
+            },
+            {
+              "name": "substring {\"start\":2} to note",
+              "fields": [
+                { "from": "v", "to": "note", "transform": [{ "type": "substring", "param": { "start": 2 } }] }
+              ]
+            },
+            {
+              "name": "substring {\"start\":4,\"end\":99} to note",
+              "fields": [
+                {
+                  "from": "v", "to": "note",
+                  "transform": [{ "type": "substring", "param": { "start": 4, "end": 99 } }]
+                }
+              ]
+            },
+            {
+              "name": "substring {\"start\":6} to note",
+              "fields": [
+                { "from": "v", "to": "note", "transform": [{ "type": "substring", "param": { "start": 6 } }] }
+              ]
+            },
+            {
+              "name": "substring {\"start\":99} to note",
+              "fields": [
+                { "from": "v", "to": "note", "transform": [{ "type": "substring", "param": { "start": 99 } }] }
+              ]
+            },
+            {
+              "name": "substring {\"start\":3,\"end\":1} to note",
+              "fields": [
+                {
+                  "from": "v", "to": "note",
+                  "transform": [{ "type": "substring", "param": { "start": 3, "end": 1 } }]
+                }
+              ]
+            },
+            {
+              "name": "join \",\" to note",
+              "fields": [{ "from": "v", "to": "note", "transform": [{ "type": "join", "param": "," }] }]
+            },
+            {
+              "name": "multiply 100 to total",
+              "fields": [{ "from": "v", "to": "total", "transform": [{ "type": "multiply", "param": 100 }] }]
+            },
+            {
+              "name": "divide 100 to total",
+              "fields": [{ "from": "v", "to": "total", "transform": [{ "type": "divide", "param": 100 }] }]
+            },
+            {
+              "name": "divide 0 to total",
+              "fields": [{ "from": "v", "to": "total", "transform": [{ "type": "divide", "param": 0 }] }]
+            },
+            { "name": "abs to total", "fields": [{ "from": "v", "to": "total", "transform": [{ "type": "abs" }] }] },
+            {
+              "name": "round to total",
+              "fields": [{ "from": "v", "to": "total", "transform": [{ "type": "round" }] }]
+            },
+            {
+              "name": "roundTo 2 to total",
+              "fields": [{ "from": "v", "to": "total", "transform": [{ "type": "roundTo", "param": 2 }] }]
+            },
+            {
+              "name": "roundTo -2 to total",
+              "fields": [{ "from": "v", "to": "total", "transform": [{ "type": "roundTo", "param": -2 }] }]
+            },
+            {
+              "name": "roundTo 5 to total",
+              "fields": [{ "from": "v", "to": "total", "transform": [{ "type": "roundTo", "param": 5 }] }]
+            },
+            {
+              "name": "toNumber to total",
+              "fields": [{ "from": "v", "to": "total", "transform": [{ "type": "toNumber" }] }]
+            },
+            {
+              "name": "toString to note",
+              "fields": [{ "from": "v", "to": "note", "transform": [{ "type": "toString" }] }]
+            },
+            {
+              "name": "toBoolean to paid",
+              "fields": [{ "from": "v", "to": "paid", "transform": [{ "type": "toBoolean" }] }]
+            },
+            {
+              "name": "default \"none\" to note",
+              "fields": [{ "from": "v", "to": "note", "transform": [{ "type": "default", "param": "none" }] }]
+            },
+            {
+              "name": "default \"none\" to total",
+              "fields": [{ "from": "v", "to": "total", "transform": [{ "type": "default", "param": "none" }] }]
+            },
+            {
+              "name": "constant \"web\" to note",
+              "fields": [{ "from": "v", "to": "note", "transform": [{ "type": "constant", "param": "web" }] }]
+            },
+            {
+              "name": "formatDate \"YYYY-MM-DD\" to note",
+              "fields": [
+                { "from": "v", "to": "note", "transform": [{ "type": "formatDate", "param": "YYYY-MM-DD" }] }
+              ]
+            }
+          ],
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "note", "type": "String" },
+            { "name": "total", "type": "Number" },
+            { "name": "paid", "type": "Boolean" }
+          ]
+        }
+      ]
+    },
+    "dates": {
+      "name": "Rows",
+      "models": [
+        {
+          "name": "Row",
+          "mapsFrom": [
+            {
+              "name": "formatDate \"DD/MM/YYYY\" to day",
+              "fields": [
+                { "from": "v", "to": "day", "transform": [{ "type": "formatDate", "param": "DD/MM/YYYY" }] }
+              ]
+            },
+            {
+              "name": "formatDate \"DD/MM/YYYY HH:mm\" to at",
+              "fields": [
+                { "from": "v", "to": "at", "transform": [{ "type": "formatDate", "param": "DD/MM/YYYY HH:mm" }] }
+              ]
+            },
+            {
+              "name": "formatDate \"MM/YYYY\" to day",
+              "fields": [{ "from": "v", "to": "day", "transform": [{ "type": "formatDate", "param": "MM/YYYY" }] }]
+            },
+            {
+              "name": "formatDate \"HH:mm\" to time",
+              "fields": [{ "from": "v", "to": "time", "transform": [{ "type": "formatDate", "param": "HH:mm" }] }]
+            },
+            {
+              "name": "formatDate \"YYYYMMDD\" to day",
+              "fields": [{ "from": "v", "to": "day", "transform": [{ "type": "formatDate", "param": "YYYYMMDD" }] }]
+            },
+            {
+              "name": "formatDate \"DD/MM/DD\" to day",
+              "fields": [{ "from": "v", "to": "day", "transform": [{ "type": "formatDate", "param": "DD/MM/DD" }] }]
+            },
+            {
+              "name": "formatDate \"unix\" to at",
+              "fields": [{ "from": "v", "to": "at", "transform": [{ "type": "formatDate", "param": "unix" }] }]
+            },
+            {
+              "name": "formatDate \"unix\" to day",
+              "fields": [{ "from": "v", "to": "day", "transform": [{ "type": "formatDate", "param": "unix" }] }]
+            },
+            {
+              "name": "formatDate \"unix\" to time",
+              "fields": [{ "from": "v", "to": "time", "transform": [{ "type": "formatDate", "param": "unix" }] }]
+            },
+            {
+              "name": "formatDate \"\" to at",
+              "fields": [{ "from": "v", "to": "at", "transform": [{ "type": "formatDate", "param": "" }] }]
+            },
+            {
+              "name": "formatDate \"\" to day",
+              "fields": [{ "from": "v", "to": "day", "transform": [{ "type": "formatDate", "param": "" }] }]
+            },
+            {
+              "name": "formatDate \"DD'MM[YYYY]\" to day",
+              "fields": [
+                { "from": "v", "to": "day", "transform": [{ "type": "formatDate", "param": "DD'MM[YYYY]" }] }
+              ]
+            },
+            {
+              "name": "formatDate \"YYYY-MM-DD at HH:mm\" to at",
+              "fields": [
+                { "from": "v", "to": "at", "transform": [{ "type": "formatDate", "param": "YYYY-MM-DD at HH:mm" }] }
+              ]
+            }
+          ],
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "day", "type": "Date" },
+            { "name": "time", "type": "Time" },
+            { "name": "at", "type": "DateTime" }
+          ]
+        }
+      ]
+    },
+    "namedDates": {
+      "name": "Rows",
+      "defaults": { "formats": { "date": "iso8601", "time": "HH.mm", "dateTime": "DD.MM.YYYY HH:mm" } },
+      "models": [
+        {
+          "name": "Row",
+          "mapsFrom": [
+            {
+              "name": "formatDate \"DD/MM/YYYY HH:mm\" to at",
+              "fields": [
+                { "from": "v", "to": "at", "transform": [{ "type": "formatDate", "param": "DD/MM/YYYY HH:mm" }] }
+              ]
+            },
+            {
+              "name": "formatDate \"HH:mm\" to time",
+              "fields": [{ "from": "v", "to": "time", "transform": [{ "type": "formatDate", "param": "HH:mm" }] }]
+            },
+            {
+              "name": "formatDate \"DD/MM/YYYY\" to day",
+              "fields": [
+                { "from": "v", "to": "day", "transform": [{ "type": "formatDate", "param": "DD/MM/YYYY" }] }
+              ]
+            }
+          ],
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "day", "type": "Date" },
+            { "name": "time", "type": "Time" },
+            { "name": "at", "type": "DateTime" }
+          ]
+        }
+      ]
+    },
+    "otherDates": {
+      "name": "Rows", "defaults": { "formats": { "date": "DD'MM[YY]", "time": "HHhmmm" } },
+      "models": [
+        {
+          "name": "Row",
+          "mapsFrom": [
+            {
+              "name": "formatDate \"YYYY-MM-DD\" to day",
+              "fields": [
+                { "from": "v", "to": "day", "transform": [{ "type": "formatDate", "param": "YYYY-MM-DD" }] }
+              ]
+            },
+            {
+              "name": "formatDate \"HH:mm\" to time",
+              "fields": [{ "from": "v", "to": "time", "transform": [{ "type": "formatDate", "param": "HH:mm" }] }]
+            }
+          ],
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "day", "type": "Date" },
+            { "name": "time", "type": "Time" },
+            { "name": "at", "type": "DateTime" }
+          ]
+        }
+      ]
+    },
+    "seconds": {
+      "name": "Rows", "defaults": { "formats": { "date": "epoch", "dateTime": "epoch" } },
+      "models": [
+        {
+          "name": "Row",
+          "mapsFrom": [
+            {
+              "name": "formatDate \"unix\" to day",
+              "fields": [{ "from": "v", "to": "day", "transform": [{ "type": "formatDate", "param": "unix" }] }]
+            },
+            {
+              "name": "formatDate \"DD/MM/YYYY\" to day",
+              "fields": [
+                { "from": "v", "to": "day", "transform": [{ "type": "formatDate", "param": "DD/MM/YYYY" }] }
+              ]
+            },
+            {
+              "name": "formatDate \"unix\" to at",
+              "fields": [{ "from": "v", "to": "at", "transform": [{ "type": "formatDate", "param": "unix" }] }]
+            }
+          ],
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "day", "type": "Date" },
+            { "name": "time", "type": "Time" },
+            { "name": "at", "type": "DateTime" }
+          ]
+        }
+      ]
+    },
+    "milliseconds": {
+      "name": "Rows", "defaults": { "formats": { "date": "epochMillis", "dateTime": "epochMillis" } },
+      "models": [
+        {
+          "name": "Row",
+          "mapsFrom": [
+            {
+              "name": "formatDate \"DD/MM/YYYY\" to day",
+              "fields": [
+                { "from": "v", "to": "day", "transform": [{ "type": "formatDate", "param": "DD/MM/YYYY" }] }
+              ]
+            },
+            {
+              "name": "formatDate \"unix\" to at",
+              "fields": [{ "from": "v", "to": "at", "transform": [{ "type": "formatDate", "param": "unix" }] }]
+            }
+          ],
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "day", "type": "Date" },
+            { "name": "time", "type": "Time" },
+            { "name": "at", "type": "DateTime" }
+          ]
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "a name alone copies a field as it is",
+      "ask": "mapping", "domain": "orders", "model": "Order", "mapping": "a name alone copies a field as it is",
+      "data": { "id": "o1", "tags": ["a", 1], "note": "", "extra": true },
+      "expect": { "id": "o1", "tags": ["a", 1], "note": "" }
+    },
+    {
+      "name": "a field with another name",
+      "ask": "mapping", "domain": "orders", "model": "Order", "mapping": "a field with another name",
+      "data": { "order_id": "o1", "note": "x" },
+      "expect": { "id": "o1", "note": "x" }
+    },
+    {
+      "name": "a field that is not in the payload",
+      "ask": "mapping", "domain": "orders", "model": "Order", "mapping": "a field that is not in the payload",
+      "data": { "id": "o1" },
+      "expect": { "id": "o1", "note": null }
+    },
+    {
+      "name": "steps are applied from left to right",
+      "ask": "mapping", "domain": "orders", "model": "Order", "mapping": "steps are applied from left to right",
+      "data": { "ref": "pi_7a" },
+      "expect": { "id": "7A!" }
+    },
+    {
+      "name": "several sources become one text",
+      "ask": "mapping", "domain": "orders", "model": "Order", "mapping": "several sources become one text",
+      "data": { "firstName": "Ada", "lastName": "Berg" },
+      "expect": { "fullName": "Ada Berg" }
+    },
+    {
+      "name": "sources that are absent or null are skipped",
+      "ask": "mapping", "domain": "orders", "model": "Order",
+      "mapping": "sources that are absent or null are skipped", "data": { "firstName": "Ada", "lastName": null },
+      "expect": { "fullName": "Ada" }
+    },
+    {
+      "name": "several sources without a step are a list",
+      "ask": "mapping", "domain": "orders", "model": "Order",
+      "mapping": "several sources without a step are a list", "data": { "a": "x", "c": "z" },
+      "expect": { "tags": ["x", "z"] }
+    },
+    {
+      "name": "several sources of which none is there",
+      "ask": "mapping", "domain": "orders", "model": "Order", "mapping": "several sources of which none is there",
+      "data": {},
+      "expect": { "note": "none" }
+    },
+    {
+      "name": "a flat payload fills a value",
+      "ask": "mapping", "domain": "orders", "model": "Order", "mapping": "a flat payload fills a value",
+      "data": { "shipping_street": "Storgatan 1", "shipping_city": "Uppsala" },
+      "expect": { "address": { "street": "Storgatan 1", "city": "Uppsala" } }
+    },
+    {
+      "name": "without the model, a target with a dot is a whole name",
+      "ask": "mapping", "domain": "orders", "model": "Order", "mapping": "a flat payload fills a value",
+      "withoutModel": true,
+      "data": { "shipping_street": "Storgatan 1", "shipping_city": "Uppsala" },
+      "expect": { "address.street": "Storgatan 1", "address.city": "Uppsala" }
+    },
+    {
+      "name": "a value inside a value",
+      "ask": "mapping", "domain": "orders", "model": "Order", "mapping": "a value inside a value",
+      "data": { "x": 1, "y": 2.5, "city": "Uppsala" },
+      "expect": { "address": { "spot": { "x": 1, "y": 2.5 }, "city": "Uppsala" } }
+    },
+    {
+      "name": "nothing is written inside a value for a field that is not there",
+      "ask": "mapping", "domain": "orders", "model": "Order",
+      "mapping": "nothing is written inside a value for a field that is not there",
+      "data": { "city": "Uppsala", "street": null },
+      "expect": { "address": { "city": "Uppsala" } }
+    },
+    {
+      "name": "a payload without an address leaves the value unset",
+      "ask": "mapping", "domain": "orders", "model": "Order",
+      "mapping": "a payload without an address leaves the value unset", "data": { "id": "o1" },
+      "expect": { "id": "o1" }
+    },
+    {
+      "name": "an empty text is written inside a value",
+      "ask": "mapping", "domain": "orders", "model": "Order", "mapping": "an empty text is written inside a value",
+      "data": { "city": "" },
+      "expect": { "address": { "city": "" } }
+    },
+    {
+      "name": "a default is written inside a value",
+      "ask": "mapping", "domain": "orders", "model": "Order", "mapping": "a default is written inside a value",
+      "data": {},
+      "expect": { "address": { "city": "Uppsala" } }
+    },
+    {
+      "name": "a path adds to a value that was copied whole",
+      "ask": "mapping", "domain": "orders", "model": "Order",
+      "mapping": "a path adds to a value that was copied whole",
+      "data": { "address": { "street": "Storgatan 1", "city": "Gävle" }, "city": "Uppsala" },
+      "expect": { "address": { "street": "Storgatan 1", "city": "Uppsala" } }
+    },
+    {
+      "name": "a value that was copied whole replaces what a path wrote",
+      "ask": "mapping", "domain": "orders", "model": "Order",
+      "mapping": "a value that was copied whole replaces what a path wrote",
+      "data": { "address": { "street": "Storgatan 1" }, "city": "Uppsala" },
+      "expect": { "address": { "street": "Storgatan 1" } }
+    },
+    {
+      "name": "what is there and is not an object is replaced",
+      "ask": "mapping", "domain": "orders", "model": "Order",
+      "mapping": "what is there and is not an object is replaced",
+      "data": { "address": "Storgatan 1, Uppsala", "city": "Uppsala" },
+      "expect": { "address": { "city": "Uppsala" } }
+    },
+    {
+      "name": "a source is a whole name, not a path",
+      "ask": "mapping", "domain": "orders", "model": "Order", "mapping": "a source is a whole name, not a path",
+      "data": { "shipping.city": "Uppsala", "shipping": { "city": "Gävle" } },
+      "expect": { "address": { "city": "Uppsala" } }
+    },
+    {
+      "name": "a name alone with a dot: a whole name in the payload, a path in the model",
+      "ask": "mapping", "domain": "orders", "model": "Order",
+      "mapping": "a name alone with a dot: a whole name in the payload, a path in the model",
+      "data": { "address.city": "Uppsala", "address": { "city": "Gävle" } },
+      "expect": { "address": { "city": "Uppsala" } }
+    },
+    {
+      "name": "a property whose own name has a dot is no path",
+      "ask": "mapping", "domain": "orders", "model": "Order",
+      "mapping": "a property whose own name has a dot is no path", "data": { "to": "Uppsala" },
+      "expect": { "ship.to": "Uppsala" }
+    },
+    {
+      "name": "several sources into a value",
+      "ask": "mapping", "domain": "orders", "model": "Order", "mapping": "several sources into a value",
+      "data": { "street": "Storgatan", "number": 1 },
+      "expect": { "address": { "street": "Storgatan 1" } }
+    },
+    {
+      "name": "a field called constructor that is not in the payload",
+      "ask": "mapping", "domain": "orders", "model": "Order",
+      "mapping": "a field called constructor that is not in the payload", "data": { "id": "o1" },
+      "expect": { "id": "o1" }
+    },
+    {
+      "name": "a path into a value called constructor",
+      "ask": "mapping", "domain": "orders", "model": "Order", "mapping": "a path into a value called constructor",
+      "data": { "city": "Uppsala" },
+      "expect": { "constructor": { "city": "Uppsala" } }
+    },
+    {
+      "name": "a date inside a value has the format of its own type",
+      "ask": "mapping", "domain": "orders", "model": "Order",
+      "mapping": "a date inside a value has the format of its own type", "data": { "since": "03/02/2026" },
+      "expect": { "address": { "since": "2026/02/03" } }
+    },
+    {
+      "name": "lowerCase: a text",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "lowerCase to note",
+      "data": { "v": "ÅBC" },
+      "expect": { "note": "åbc" }
+    },
+    {
+      "name": "upperCase: a number stays as it came",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "upperCase to note", "data": { "v": 5 },
+      "expect": { "note": 5 }
+    },
+    {
+      "name": "trim: blanks at both ends, of every kind",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "trim to note",
+      "data": { "v": "\t\u00a0 a b \u00a0\n" },
+      "expect": { "note": "a b" }
+    },
+    {
+      "name": "prefix: a text",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "prefix \"sub_\" to note",
+      "data": { "v": "7" },
+      "expect": { "note": "sub_7" }
+    },
+    {
+      "name": "prefix: nothing stays nothing",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "prefix \"sub_\" to note",
+      "data": { "v": null },
+      "expect": { "note": null }
+    },
+    {
+      "name": "suffix: a text",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "suffix \"@example.com\" to note",
+      "data": { "v": "ada" },
+      "expect": { "note": "ada@example.com" }
+    },
+    {
+      "name": "stripPrefix: once, and only at the start",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "stripPrefix \"pi_\" to note",
+      "data": { "v": "pi_pi_7" },
+      "expect": { "note": "pi_7" }
+    },
+    {
+      "name": "stripPrefix: a text without it",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "stripPrefix \"pi_\" to note",
+      "data": { "v": "7pi_" },
+      "expect": { "note": "7pi_" }
+    },
+    {
+      "name": "stripSuffix: a text",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "stripSuffix \".json\" to note",
+      "data": { "v": "a.json" },
+      "expect": { "note": "a" }
+    },
+    {
+      "name": "replace: every occurrence, and no regular expression",
+      "ask": "mapping", "domain": "transforms", "model": "Row",
+      "mapping": "replace {\"pattern\":\".\",\"replacement\":\"-\"} to note", "data": { "v": "a.b.c" },
+      "expect": { "note": "a-b-c" }
+    },
+    {
+      "name": "replace: the replacement is a text too",
+      "ask": "mapping", "domain": "transforms", "model": "Row",
+      "mapping": "replace {\"pattern\":\"-\",\"replacement\":\"$1\"} to note", "data": { "v": "a-b" },
+      "expect": { "note": "a$1b" }
+    },
+    {
+      "name": "replace: without a replacement they are removed",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "replace {\"pattern\":\"-\"} to note",
+      "data": { "v": "12-34-56" },
+      "expect": { "note": "123456" }
+    },
+    {
+      "name": "substring: from the first",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "substring {\"end\":2} to note",
+      "data": { "v": "abcdef" },
+      "expect": { "note": "ab" }
+    },
+    {
+      "name": "substring: an emoji counts for two",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "substring {\"end\":3} to note",
+      "data": { "v": "a😀b" },
+      "expect": { "note": "a😀" }
+    },
+    {
+      "name": "substring: positions that do not fit 32 bits",
+      "ask": "mapping", "domain": "transforms", "model": "Row",
+      "mapping": "substring {\"start\":4294967296,\"end\":4294967299} to note", "data": { "v": "abcdef" },
+      "expect": { "note": "" }
+    },
+    {
+      "name": "substring: from a position up to another",
+      "ask": "mapping", "domain": "transforms", "model": "Row",
+      "mapping": "substring {\"start\":1,\"end\":3} to note", "data": { "v": "abcdef" },
+      "expect": { "note": "bc" }
+    },
+    {
+      "name": "substring: from a position on",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "substring {\"start\":2} to note",
+      "data": { "v": "abcdef" },
+      "expect": { "note": "cdef" }
+    },
+    {
+      "name": "substring: up to an end beyond the text",
+      "ask": "mapping", "domain": "transforms", "model": "Row",
+      "mapping": "substring {\"start\":4,\"end\":99} to note", "data": { "v": "abcdef" },
+      "expect": { "note": "ef" }
+    },
+    {
+      "name": "substring: from the end of the text",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "substring {\"start\":6} to note",
+      "data": { "v": "abcdef" },
+      "expect": { "note": "" }
+    },
+    {
+      "name": "substring: from beyond the text",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "substring {\"start\":99} to note",
+      "data": { "v": "abcdef" },
+      "expect": { "note": "" }
+    },
+    {
+      "name": "substring: up to a position before the start",
+      "ask": "mapping", "domain": "transforms", "model": "Row",
+      "mapping": "substring {\"start\":3,\"end\":1} to note", "data": { "v": "abcdef" },
+      "expect": { "note": "" }
+    },
+    {
+      "name": "join: the elements of a list",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "join \",\" to note",
+      "data": { "v": ["a", null, 2, 2.5, 3.0, true] },
+      "expect": { "note": "a,2,2.5,3,true" }
+    },
+    {
+      "name": "join: an empty text is an element",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "join \",\" to note",
+      "data": { "v": ["", "a", "", "b"] },
+      "expect": { "note": ",a,,b" }
+    },
+    {
+      "name": "join: a text stays as it came",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "join \",\" to note",
+      "data": { "v": "a,b" },
+      "expect": { "note": "a,b" }
+    },
+    {
+      "name": "join: a list that holds an object stays as it came",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "join \",\" to note",
+      "data": { "v": ["a", { "b": 1 }] },
+      "expect": { "note": ["a", { "b": 1 }] }
+    },
+    {
+      "name": "multiply: a number",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "multiply 100 to total",
+      "data": { "v": 1.5 },
+      "expect": { "total": 150 }
+    },
+    {
+      "name": "multiply: a text stays as it came",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "multiply 100 to total",
+      "data": { "v": "1.5" },
+      "expect": { "total": "1.5" }
+    },
+    {
+      "name": "divide: a number",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "divide 100 to total",
+      "data": { "v": 1999 },
+      "expect": { "total": 19.99 }
+    },
+    {
+      "name": "divide: by 0, it stays as it came",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "divide 0 to total", "data": { "v": 5 },
+      "expect": { "total": 5 }
+    },
+    {
+      "name": "abs: a number below 0",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "abs to total", "data": { "v": -2.5 },
+      "expect": { "total": 2.5 }
+    },
+    {
+      "name": "round: a half, upwards",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "round to total", "data": { "v": 2.5 },
+      "expect": { "total": 3 }
+    },
+    {
+      "name": "round: a half below 0, upwards",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "round to total", "data": { "v": -2.5 },
+      "expect": { "total": -2 }
+    },
+    {
+      "name": "round: a very large number",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "round to total", "data": { "v": 1e21 },
+      "expect": { "total": 1e21 }
+    },
+    {
+      "name": "roundTo: two decimals",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "roundTo 2 to total",
+      "data": { "v": 19.987 },
+      "expect": { "total": 19.99 }
+    },
+    {
+      "name": "roundTo: 2.675 times 100 is 267.5",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "roundTo 2 to total",
+      "data": { "v": 2.675 },
+      "expect": { "total": 2.68 }
+    },
+    {
+      "name": "roundTo: 1.005 times 100 is a little less than 100.5",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "roundTo 2 to total",
+      "data": { "v": 1.005 },
+      "expect": { "total": 1 }
+    },
+    {
+      "name": "roundTo: a half below 0, upwards",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "roundTo 2 to total",
+      "data": { "v": -0.125 },
+      "expect": { "total": -0.12 }
+    },
+    {
+      "name": "roundTo: hundreds",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "roundTo -2 to total",
+      "data": { "v": 1250 },
+      "expect": { "total": 1300 }
+    },
+    {
+      "name": "roundTo: a large number",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "roundTo 5 to total",
+      "data": { "v": 1000000000000000 },
+      "expect": { "total": 1000000000000000 }
+    },
+    {
+      "name": "multiply: a result too large to be a number, it stays as it came",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "multiply 100 to total",
+      "data": { "v": 1e308 },
+      "expect": { "total": 1e308 }
+    },
+    {
+      "name": "toNumber: a whole number",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toNumber to total",
+      "data": { "v": "12" },
+      "expect": { "total": 12 }
+    },
+    {
+      "name": "toNumber: a decimal number with blanks around it",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toNumber to total",
+      "data": { "v": " -3.5 " },
+      "expect": { "total": -3.5 }
+    },
+    {
+      "name": "toNumber: an exponent",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toNumber to total",
+      "data": { "v": "1e3" },
+      "expect": { "total": 1000 }
+    },
+    {
+      "name": "toNumber: a unit",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toNumber to total",
+      "data": { "v": "12 kg" },
+      "expect": { "total": "12 kg" }
+    },
+    {
+      "name": "toNumber: a comma",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toNumber to total",
+      "data": { "v": "1,5" },
+      "expect": { "total": "1,5" }
+    },
+    {
+      "name": "toNumber: a number in hexadecimal",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toNumber to total",
+      "data": { "v": "0x10" },
+      "expect": { "total": "0x10" }
+    },
+    {
+      "name": "toNumber: a letter that some languages read",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toNumber to total",
+      "data": { "v": "12d" },
+      "expect": { "total": "12d" }
+    },
+    {
+      "name": "toNumber: Infinity",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toNumber to total",
+      "data": { "v": "Infinity" },
+      "expect": { "total": "Infinity" }
+    },
+    {
+      "name": "toNumber: NaN",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toNumber to total",
+      "data": { "v": "NaN" },
+      "expect": { "total": "NaN" }
+    },
+    {
+      "name": "toNumber: a number too large to be one",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toNumber to total",
+      "data": { "v": "1e999" },
+      "expect": { "total": "1e999" }
+    },
+    {
+      "name": "toNumber: an empty text",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toNumber to total", "data": { "v": "" },
+      "expect": { "total": "" }
+    },
+    {
+      "name": "toNumber: a number",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toNumber to total", "data": { "v": 7 },
+      "expect": { "total": 7 }
+    },
+    {
+      "name": "toNumber: true",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toNumber to total",
+      "data": { "v": true },
+      "expect": { "total": 1 }
+    },
+    {
+      "name": "toNumber: a list",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toNumber to total",
+      "data": { "v": ["1"] },
+      "expect": { "total": ["1"] }
+    },
+    {
+      "name": "toString: a whole number",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toString to note",
+      "data": { "v": 20.0 },
+      "expect": { "note": "20" }
+    },
+    {
+      "name": "toString: a fraction",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toString to note",
+      "data": { "v": 19.99 },
+      "expect": { "note": "19.99" }
+    },
+    {
+      "name": "toString: a large number",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toString to note",
+      "data": { "v": 123456789.5 },
+      "expect": { "note": "123456789.5" }
+    },
+    {
+      "name": "toString: a very large number",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toString to note",
+      "data": { "v": 1e21 },
+      "expect": { "note": "1000000000000000000000" }
+    },
+    {
+      "name": "toString: a very small number",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toString to note",
+      "data": { "v": 1e-7 },
+      "expect": { "note": "0.0000001" }
+    },
+    {
+      "name": "toString: false",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toString to note",
+      "data": { "v": false },
+      "expect": { "note": "false" }
+    },
+    {
+      "name": "toString: a text",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toString to note", "data": { "v": "a" },
+      "expect": { "note": "a" }
+    },
+    {
+      "name": "toString: a list stays as it came",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toString to note",
+      "data": { "v": [1, 2] },
+      "expect": { "note": [1, 2] }
+    },
+    {
+      "name": "toString: an object stays as it came",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toString to note",
+      "data": { "v": { "a": 1 } },
+      "expect": { "note": { "a": 1 } }
+    },
+    {
+      "name": "toBoolean: yes",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toBoolean to paid",
+      "data": { "v": " Yes " },
+      "expect": { "paid": true }
+    },
+    {
+      "name": "toBoolean: 1",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toBoolean to paid",
+      "data": { "v": "1" },
+      "expect": { "paid": true }
+    },
+    {
+      "name": "toBoolean: no",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toBoolean to paid",
+      "data": { "v": "NO" },
+      "expect": { "paid": false }
+    },
+    {
+      "name": "toBoolean: 0",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toBoolean to paid",
+      "data": { "v": "0" },
+      "expect": { "paid": false }
+    },
+    {
+      "name": "toBoolean: another word",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toBoolean to paid",
+      "data": { "v": "maybe" },
+      "expect": { "paid": "maybe" }
+    },
+    {
+      "name": "toBoolean: a number",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toBoolean to paid", "data": { "v": 2 },
+      "expect": { "paid": true }
+    },
+    {
+      "name": "toBoolean: the number 0",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "toBoolean to paid", "data": { "v": 0 },
+      "expect": { "paid": false }
+    },
+    {
+      "name": "default: nothing",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "default \"none\" to note",
+      "data": { "v": null },
+      "expect": { "note": "none" }
+    },
+    {
+      "name": "default: a text of blanks",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "default \"none\" to note",
+      "data": { "v": "  " },
+      "expect": { "note": "none" }
+    },
+    {
+      "name": "default: 0 is something",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "default \"none\" to total",
+      "data": { "v": 0 },
+      "expect": { "total": 0 }
+    },
+    {
+      "name": "constant: whatever the source",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "constant \"web\" to note",
+      "data": { "v": 5 },
+      "expect": { "note": "web" }
+    },
+    {
+      "name": "constant: nothing",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "constant \"web\" to note",
+      "data": { "v": null },
+      "expect": { "note": "web" }
+    },
+    {
+      "name": "formatDate: a day",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY\" to day",
+      "data": { "v": "03/02/2026" },
+      "expect": { "day": "2026-02-03" }
+    },
+    {
+      "name": "formatDate: a day and a time",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY HH:mm\" to at",
+      "data": { "v": "03/02/2026 09:30" },
+      "expect": { "at": "2026-02-03T09:30:00Z" }
+    },
+    {
+      "name": "formatDate: a month: its first day",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"MM/YYYY\" to day",
+      "data": { "v": "03/2026" },
+      "expect": { "day": "2026-03-01" }
+    },
+    {
+      "name": "formatDate: a time without seconds",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"HH:mm\" to time",
+      "data": { "v": "09:30" },
+      "expect": { "time": "09:30:00" }
+    },
+    {
+      "name": "formatDate: tokens without anything between them",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"YYYYMMDD\" to day",
+      "data": { "v": "20260203" },
+      "expect": { "day": "2026-02-03" }
+    },
+    {
+      "name": "formatDate: fewer digits than the token",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY\" to day",
+      "data": { "v": "3/2/2026" },
+      "expect": { "day": "3/2/2026" }
+    },
+    {
+      "name": "formatDate: a day that does not exist",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY\" to day",
+      "data": { "v": "31/02/2026" },
+      "expect": { "day": "31/02/2026" }
+    },
+    {
+      "name": "formatDate: 29 February in a year that has none",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY\" to day",
+      "data": { "v": "29/02/2026" },
+      "expect": { "day": "29/02/2026" }
+    },
+    {
+      "name": "formatDate: 29 February in a year that has one",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY\" to day",
+      "data": { "v": "29/02/2028" },
+      "expect": { "day": "2028-02-29" }
+    },
+    {
+      "name": "formatDate: an hour that does not exist",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"HH:mm\" to time",
+      "data": { "v": "24:00" },
+      "expect": { "time": "24:00" }
+    },
+    {
+      "name": "formatDate: something after the date",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY\" to day",
+      "data": { "v": "03/02/2026 noon" },
+      "expect": { "day": "03/02/2026 noon" }
+    },
+    {
+      "name": "formatDate: blanks around it",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY\" to day",
+      "data": { "v": " 03/02/2026\n" },
+      "expect": { "day": "2026-02-03" }
+    },
+    {
+      "name": "formatDate: a token twice: nothing can be read",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"DD/MM/DD\" to day",
+      "data": { "v": "03/02/03" },
+      "expect": { "day": "03/02/03" }
+    },
+    {
+      "name": "formatDate: a day far ahead",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY\" to day",
+      "data": { "v": "31/12/9999" },
+      "expect": { "day": "9999-12-31" }
+    },
+    {
+      "name": "formatDate: a day long ago",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY\" to day",
+      "data": { "v": "01/01/1600" },
+      "expect": { "day": "1600-01-01" }
+    },
+    {
+      "name": "formatDate: the first day of the year 1",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY\" to day",
+      "data": { "v": "01/01/0001" },
+      "expect": { "day": "0001-01-01" }
+    },
+    {
+      "name": "formatDate: an empty text",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY\" to day",
+      "data": { "v": "" },
+      "expect": { "day": "" }
+    },
+    {
+      "name": "formatDate: seconds",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"unix\" to at",
+      "data": { "v": 1767225600 },
+      "expect": { "at": "2026-01-01T00:00:00Z" }
+    },
+    {
+      "name": "formatDate: milliseconds",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"unix\" to at",
+      "data": { "v": 1767225600123 },
+      "expect": { "at": "2026-01-01T00:00:00Z" }
+    },
+    {
+      "name": "formatDate: seconds as a text",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"unix\" to at",
+      "data": { "v": "1767225600" },
+      "expect": { "at": "2026-01-01T00:00:00Z" }
+    },
+    {
+      "name": "formatDate: a fraction of a second",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"unix\" to at",
+      "data": { "v": 1767225600.9 },
+      "expect": { "at": "2026-01-01T00:00:00Z" }
+    },
+    {
+      "name": "formatDate: a fraction of a second before 1970",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"unix\" to at",
+      "data": { "v": -0.5 },
+      "expect": { "at": "1969-12-31T23:59:59Z" }
+    },
+    {
+      "name": "formatDate: an empty text is no number",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"unix\" to at",
+      "data": { "v": "" },
+      "expect": { "at": "" }
+    },
+    {
+      "name": "formatDate: into a Date",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"unix\" to day",
+      "data": { "v": 1767268800 },
+      "expect": { "day": "2026-01-01" }
+    },
+    {
+      "name": "formatDate: into a Time",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"unix\" to time",
+      "data": { "v": 1767268800 },
+      "expect": { "time": "12:00:00" }
+    },
+    {
+      "name": "formatDate: the last second of the year 9999",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"unix\" to at",
+      "data": { "v": 253402300799999 },
+      "expect": { "at": "9999-12-31T23:59:59Z" }
+    },
+    {
+      "name": "formatDate: a number beyond the year 9999",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"unix\" to at",
+      "data": { "v": 253402300800000 },
+      "expect": { "at": 253402300800000 }
+    },
+    {
+      "name": "formatDate: a number beyond the year 9999, where only the time is written",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"unix\" to time",
+      "data": { "v": 253402300800000 },
+      "expect": { "time": 253402300800000 }
+    },
+    {
+      "name": "formatDate: a number beyond the year 9999 into epoch",
+      "ask": "mapping", "domain": "seconds", "model": "Row", "mapping": "formatDate \"unix\" to day",
+      "data": { "v": 1000000000000000 },
+      "expect": { "day": 1000000000000 }
+    },
+    {
+      "name": "formatDate: a very large number into epoch",
+      "ask": "mapping", "domain": "seconds", "model": "Row", "mapping": "formatDate \"unix\" to day",
+      "data": { "v": 1e21 },
+      "expect": { "day": 1e18 }
+    },
+    {
+      "name": "formatDate: microseconds, read as milliseconds, lead far beyond it",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"unix\" to at",
+      "data": { "v": 1767225600123456 },
+      "expect": { "at": 1767225600123456 }
+    },
+    {
+      "name": "formatDate: true stays as it came",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"unix\" to at",
+      "data": { "v": true },
+      "expect": { "at": true }
+    },
+    {
+      "name": "formatDate: into a String: as a DateTime",
+      "ask": "mapping", "domain": "transforms", "model": "Row", "mapping": "formatDate \"YYYY-MM-DD\" to note",
+      "data": { "v": "2026-02-03" },
+      "expect": { "note": "2026-02-03T00:00:00Z" }
+    },
+    {
+      "name": "formatDate: a number is unix, whatever the parameter",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY\" to day",
+      "data": { "v": 1767225600 },
+      "expect": { "day": "2026-01-01" }
+    },
+    {
+      "name": "formatDate: a text in the ISO form",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"\" to at",
+      "data": { "v": "2026-02-03T04:05:06Z" },
+      "expect": { "at": "2026-02-03T04:05:06Z" }
+    },
+    {
+      "name": "formatDate: a fraction of a second in the ISO form",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"\" to day",
+      "data": { "v": "2026-02-03T04:05:06.789Z" },
+      "expect": { "day": "2026-02-03" }
+    },
+    {
+      "name": "formatDate: digits",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"\" to at",
+      "data": { "v": "1767225600" },
+      "expect": { "at": "2026-01-01T00:00:00Z" }
+    },
+    {
+      "name": "formatDate: in the format of the domain",
+      "ask": "mapping", "domain": "namedDates", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY HH:mm\" to at",
+      "data": { "v": "03/02/2026 09:30" },
+      "expect": { "at": "03.02.2026 09:30" }
+    },
+    {
+      "name": "formatDate: each type in its own format",
+      "ask": "mapping", "domain": "namedDates", "model": "Row", "mapping": "formatDate \"HH:mm\" to time",
+      "data": { "v": "09:30" },
+      "expect": { "time": "09.30" }
+    },
+    {
+      "name": "formatDate: in the ISO form by its name",
+      "ask": "mapping", "domain": "namedDates", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY\" to day",
+      "data": { "v": "03/02/2026" },
+      "expect": { "day": "2026-02-03" }
+    },
+    {
+      "name": "formatDate: any other character stands for itself",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"DD'MM[YYYY]\" to day",
+      "data": { "v": "03'02[2026]" },
+      "expect": { "day": "2026-02-03" }
+    },
+    {
+      "name": "formatDate: letters too",
+      "ask": "mapping", "domain": "dates", "model": "Row", "mapping": "formatDate \"YYYY-MM-DD at HH:mm\" to at",
+      "data": { "v": "2026-02-03 at 09:30" },
+      "expect": { "at": "2026-02-03T09:30:00Z" }
+    },
+    {
+      "name": "formatDate: any other character of the format of the domain stands for itself",
+      "ask": "mapping", "domain": "otherDates", "model": "Row", "mapping": "formatDate \"YYYY-MM-DD\" to day",
+      "data": { "v": "2026-02-03" },
+      "expect": { "day": "03'02[YY]" }
+    },
+    {
+      "name": "formatDate: letters of the format of the domain too",
+      "ask": "mapping", "domain": "otherDates", "model": "Row", "mapping": "formatDate \"HH:mm\" to time",
+      "data": { "v": "09:30" },
+      "expect": { "time": "09h30m" }
+    },
+    {
+      "name": "formatDate: a text into epoch",
+      "ask": "mapping", "domain": "seconds", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY\" to day",
+      "data": { "v": "01/01/2026" },
+      "expect": { "day": 1767225600 }
+    },
+    {
+      "name": "formatDate: a day long ago into epoch",
+      "ask": "mapping", "domain": "seconds", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY\" to day",
+      "data": { "v": "01/01/1600" },
+      "expect": { "day": -11676096000 }
+    },
+    {
+      "name": "formatDate: a text into epochMillis",
+      "ask": "mapping", "domain": "milliseconds", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY\" to day",
+      "data": { "v": "01/01/2026" },
+      "expect": { "day": 1767225600000 }
+    },
+    {
+      "name": "formatDate: without the model and the formats, a DateTime in the ISO form",
+      "ask": "mapping", "domain": "milliseconds", "model": "Row", "mapping": "formatDate \"DD/MM/YYYY\" to day",
+      "withoutModel": true,
+      "data": { "v": "01/01/2026" },
+      "expect": { "day": "2026-01-01T00:00:00Z" }
+    },
+    {
+      "name": "formatDate: seconds into epochMillis",
+      "ask": "mapping", "domain": "milliseconds", "model": "Row", "mapping": "formatDate \"unix\" to at",
+      "data": { "v": 1767225600 },
+      "expect": { "at": 1767225600000 }
+    },
+    {
+      "name": "formatDate: milliseconds into epochMillis: to the second",
+      "ask": "mapping", "domain": "milliseconds", "model": "Row", "mapping": "formatDate \"unix\" to at",
+      "data": { "v": 1767225600123 },
+      "expect": { "at": 1767225600000 }
+    },
+    {
+      "name": "formatDate: a fraction into epoch: to the second",
+      "ask": "mapping", "domain": "seconds", "model": "Row", "mapping": "formatDate \"unix\" to at",
+      "data": { "v": 1767225600.9 },
+      "expect": { "at": 1767225600 }
+    }
+  ]
+}

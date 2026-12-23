@@ -1,11 +1,18 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
+  EMBEDDED_VALUE_PREFIX,
+  MODEL_REFERENCE_PREFIX,
   addMapping,
   addMappingField,
   addModel,
   addProperty,
-  classifyModel,
+  classifyModels,
+  embeddedValueName,
+  isEmbeddedValue,
+  isModelReference,
+  mappingTargets,
+  modelReferenceName,
   moveProperty,
   removeFieldType,
   removeMapping,
@@ -13,6 +20,7 @@ import {
   removeModel,
   removeProperty,
   removeScope,
+  renameModel,
   renameScope,
   setFieldType,
   setFormats,
@@ -42,8 +50,10 @@ import type {
   ComposerTransformStep,
   DomainDocument,
   DomainDraft,
+  DomainModel,
   DrefFieldType,
   ModelAuthority,
+  ModelType,
   PropertyRelation,
   Sensitivity,
 } from '@dref/validator';
@@ -52,7 +62,7 @@ import type { ExtraType, RuleOption } from './catalog.js';
 import type { ComposerLabels } from './labels.js';
 import { fmt } from './labels.js';
 import type { ComposerIssue, HintIndex, IssueIndex } from './issues.js';
-import { BufferedInput, Check, ConfirmButton, DragHandle, Field, Icon, NumberInput, ParamInput, Select, TabBar, Text, Tip, cx, displayValue, formatParam, modelIcon, useReorder } from './ui.js';
+import { BufferedInput, Check, ConfirmButton, DragHandle, Field, Icon, NumberInput, ParamInput, Select, TabBar, Text, Tip, cx, displayValue, formatParam, modelIcon, paramPlaceholder, useReorder } from './ui.js';
 import { movedIndex } from './ordering.js';
 
 export type Selection = { kind: 'domain' } | { kind: 'scope'; index: number } | { kind: 'model'; index: number };
@@ -98,13 +108,6 @@ export const normalizeModelName = (v: string): string => {
 };
 const normalizeIdent = (v: string): string => v.replace(/[^a-zA-Z0-9_$]/g, '');
 
-/** The `#`-prefixed namespace marks a cross-model reference (a foreign key). */
-export const MODEL_REFERENCE_PREFIX = '#';
-
-export function isModelReferenceType(type: string): boolean {
-  return typeof type === 'string' && type.startsWith(MODEL_REFERENCE_PREFIX);
-}
-
 /** Resolve a (possibly domain-declared) field type to its builtin base type and list flag. */
 export function resolveBase(
   type: string,
@@ -112,9 +115,10 @@ export function resolveBase(
   models?: { name: string; properties: { name: string; type: string; key?: boolean }[] }[],
   extraTypes?: ExtraType[]
 ): { base: string; list: boolean } {
+  if (isEmbeddedValue(type)) return { base: type, list: false };
   // A model reference validates as its target model's key field type.
-  if (isModelReferenceType(type)) {
-    const targetName = type.slice(MODEL_REFERENCE_PREFIX.length);
+  if (isModelReference(type)) {
+    const targetName = modelReferenceName(type);
     const target = models?.find((m) => m.name === targetName);
     const key = target?.properties.find((p) => p.key) ?? target?.properties[0];
     if (key?.type) return resolveBase(key.type, fields, models, extraTypes);
@@ -170,12 +174,13 @@ function typeSentence(draft: DomainDraft, labels: ComposerLabels, type: string, 
     case 'Time': return fmt(labels.typeTime, { format: draft.formats.time || 'HH:mm:ss' });
     default: break;
   }
-  if (type.startsWith(MODEL_REFERENCE_PREFIX)) return fmt(labels.typeReference, { name: type.slice(MODEL_REFERENCE_PREFIX.length) });
+  if (isModelReference(type)) return fmt(labels.typeReference, { name: modelReferenceName(type) });
+  if (isEmbeddedValue(type)) return fmt(labels.typeEmbeddedValue, { name: embeddedValueName(type) });
   const def = draft.fields[type];
   if (!def) return extraTypes?.find((t) => t.name === type)?.description;
   const { base, list } = resolveBase(def.type, draft.fields, undefined, extraTypes);
   const rules = (def.rules ?? []).map((r) => r.type);
-  return fmt(labels.typeFieldType, { base: `${base}${list || def.list ? ' list' : ''}`, rules: rules.length ? rules.join(', ') : labels.noRules.toLowerCase() });
+  return fmt(labels.typeFieldType, { base: list || def.list ? fmt(labels.typeList, { type: base }) : base, rules: rules.length ? rules.join(', ') : labels.noRules.toLowerCase() });
 }
 
 /** Who the authority is, in a sentence; nothing for none or one DRef does not know. */
@@ -184,26 +189,36 @@ function authoritySentence(labels: ComposerLabels, authority?: string): string |
     : authority === 'external' ? labels.authorityExternal : undefined;
 }
 
-function typeOptions(draft: DomainDraft, labels: ComposerLabels, exclude?: string, extraTypes?: ExtraType[]) {
-  const custom = Object.keys(draft.fields).filter((n) => n !== exclude);
-  const extra = (extraTypes ?? []).filter((t) => !(t.name in draft.fields));
-  const modelRefs = draft.models
-    .map((m) => m.name)
-    .filter((n): n is string => !!n && n !== exclude);
-  const said = (value: string) => typeSentence(draft, labels, value, extraTypes);
-  return [
-    ...FIELD_TYPES.map((t) => ({ value: t, label: t, group: custom.length || modelRefs.length || extra.length ? 'Builtin' : undefined, title: said(t) })),
-    ...extra.map((t) => ({ value: t.name, label: t.name, group: labels.extraTypes, title: said(t.name) })),
-    ...custom.map((t) => ({ value: t, label: t, group: labels.fieldTypes, title: said(t) })),
-    ...modelRefs.map((n) => ({ value: `${MODEL_REFERENCE_PREFIX}${n}`, label: `${MODEL_REFERENCE_PREFIX}${n}`, group: labels.modelReferences, title: said(`${MODEL_REFERENCE_PREFIX}${n}`) })),
+/**
+ * The types to choose from, in groups, each with what it holds. A property can also refer to one
+ * of the `references` or hold one of the `values`, both names of models; a field type builds on
+ * neither, nor on itself (`exclude`).
+ */
+function typeOptions(
+  draft: DomainDraft,
+  labels: ComposerLabels,
+  extraTypes: ExtraType[] | undefined,
+  { exclude, references = [], values = [] }: { exclude?: string; references?: string[]; values?: string[] }
+) {
+  const groups: [string, string[]][] = [
+    [labels.builtinTypes, FIELD_TYPES],
+    [labels.extraTypes, (extraTypes ?? []).map((t) => t.name).filter((n) => !(n in draft.fields))],
+    [labels.fieldTypes, Object.keys(draft.fields).filter((n) => n !== exclude)],
+    [labels.modelReferences, references.map((n) => MODEL_REFERENCE_PREFIX + n)],
+    [labels.embeddedValues, values.map((n) => EMBEDDED_VALUE_PREFIX + n)],
   ];
+  const grouped = groups.filter(([, types]) => types.length > 0).length > 1;
+  return groups.flatMap(([group, types]) =>
+    [...new Set(types)].map((type) => ({ value: type, label: type, group: grouped ? group : undefined, title: typeSentence(draft, labels, type, extraTypes) }))
+  );
 }
 
 // ---------------------------------------------------------------------------
 // Shared bits
 // ---------------------------------------------------------------------------
 
-export function IssueList({ issues, labels, onNavigate }: { issues: ComposerIssue[]; labels: ComposerLabels; onNavigate?: (i: ComposerIssue) => void }) {
+/** Issues, each with its rule. `where` puts its place in the document before it, where the panel does not tell. */
+export function IssueList({ issues, labels, where, onNavigate }: { issues: ComposerIssue[]; labels: ComposerLabels; where?: boolean; onNavigate?: (i: ComposerIssue) => void }) {
   if (issues.length === 0) return null;
   const errors = issues.filter((i) => i.severity === 'error');
   return (
@@ -211,6 +226,7 @@ export function IssueList({ issues, labels, onNavigate }: { issues: ComposerIssu
       {issues.map((i, k) => (
         <div className="dc-issue" key={k}>
           <span className={`dc-issue-sev-${i.severity}`}>{i.severity === 'error' ? '✕' : '!'}</span>
+          {where && <code>{i.field}</code>}
           {onNavigate ? (
             <button type="button" className="dc-link" style={{ fontWeight: 400, color: 'inherit' }} onClick={() => onNavigate(i)}>
               {i.message}
@@ -268,6 +284,19 @@ function SectionHead({ title, hint, action }: { title: string; hint?: string; ac
   );
 }
 
+/** Yes, no, or nothing said, which reads as `unsaid`. */
+function YesNo({ editable, value, unsaid, labels: L, onChange }: { editable: boolean; value: boolean | undefined; unsaid: string; labels: ComposerLabels; onChange: (v: boolean | undefined) => void }) {
+  return (
+    <Select
+      editable={editable}
+      small
+      value={value === undefined ? '' : String(value)}
+      options={[{ value: '', label: unsaid }, { value: 'true', label: L.yes }, { value: 'false', label: L.no }]}
+      onChange={(v) => onChange(v === '' ? undefined : v === 'true')}
+    />
+  );
+}
+
 function AddButton({ label, onClick, primary }: { label: string; onClick: () => void; primary?: boolean }) {
   return (
     <button type="button" className={cx('dc-btn dc-btn-sm', primary && 'dc-btn-primary')} onClick={onClick}>
@@ -289,7 +318,7 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
 
 function ruleChip(c: ComposerRule, key: number, labels: ComposerLabels) {
   const p = c.param === undefined ? '' : typeof c.param === 'object' ? formatParam(Array.isArray(c.param) ? 'string-list' : 'range', c.param) : String(c.param);
-  const said = [ruleSentence(labels, c.type, c.param), c.severity === 'warn' ? 'warn only' : undefined].filter(Boolean).join(' · ');
+  const said = [ruleSentence(labels, c.type, c.param), c.severity === 'warn' ? labels.warnOnly : undefined].filter(Boolean).join(' · ');
   return (
     <span key={key} className={cx('dc-chip', c.severity === 'warn' && 'dc-chip-warn')} title={said || undefined}>
       {c.type}
@@ -298,7 +327,6 @@ function ruleChip(c: ComposerRule, key: number, labels: ComposerLabels) {
   );
 }
 
-/** Plain-text rule summary for row tooltips (same formatting as the chips). */
 /**
  * What a property's rules ask, for the row's tooltip: each rule's sentence with its value in
  * place; a rule the catalogue does not have reads as its code and value.
@@ -308,7 +336,7 @@ function ruleTitle(rules: ComposerRule[], labels: ComposerLabels): string | unde
   return rules
     .map((c) => {
       const p = c.param === undefined ? '' : typeof c.param === 'object' ? ` ${formatParam(Array.isArray(c.param) ? 'string-list' : 'range', c.param)}` : ` ${String(c.param)}`;
-      return `${ruleSentence(labels, c.type, c.param) ?? `${c.type}${p}`}${c.severity === 'warn' ? ' (warn only)' : ''}`;
+      return `${ruleSentence(labels, c.type, c.param) ?? `${c.type}${p}`}${c.severity === 'warn' ? ` (${labels.warnOnly})` : ''}`;
     })
     .join(' ');
 }
@@ -359,6 +387,7 @@ export function RulesEditor({
                 value={c.param}
                 allowRef={opt.ref}
                 onChange={(v) => setAt(i, { param: v })}
+                placeholder={paramPlaceholder(opt.param, labels)}
                 title={opt.ref ? labels.fieldRefHint : undefined}
               />
             ) : c.param !== undefined ? (
@@ -409,7 +438,7 @@ export function DomainPanel({ draft, apply, editable, labels: L, issues, select,
   const fieldNames = Object.keys(draft.fields);
   const renameFieldType = (from: string, to: string) => {
     const next: Record<string, DrefFieldType> = {};
-    for (const [k, v] of Object.entries(draft.fields)) next[k === from ? to : k] = v;
+    for (const [k, v] of Object.entries(draft.fields)) next[k === from ? to : k] = v.type === from ? { ...v, type: to } : v;
     const models = draft.models.map((m) => ({ ...m, properties: m.properties.map((p) => (p.type === from ? { ...p, type: to } : p)) }));
     apply({ ...draft, fields: next, models });
   };
@@ -427,7 +456,7 @@ export function DomainPanel({ draft, apply, editable, labels: L, issues, select,
           <h3 className="dc-title">{draft.name || <span className="dc-muted">{L.newDomain}</span>}</h3>
         </div>
       </div>
-      <IssueList issues={issues.domain} labels={L} onNavigate={() => select({ kind: 'domain' })} />
+      <IssueList issues={issues.domain} labels={L} where />
       {/* A domain without a model: a whole one to start from, kept under the domain's own name */}
       {editable && showSamples && mode === 'full' && draft.models.length === 0 && (
         <section className="dc-section dc-samples">
@@ -453,7 +482,7 @@ export function DomainPanel({ draft, apply, editable, labels: L, issues, select,
       )}
       <div className="dc-grid">
         <Field label={L.domainName} error={!draft.name.trim() && editable ? L.domainName + ' *' : undefined}>
-          <Text editable={editable} value={draft.name} placeholder="e.g. Billing" onChange={(v) => apply({ ...draft, name: v })} invalid={!draft.name.trim()} />
+          <Text editable={editable} value={draft.name} placeholder={L.domainNameHint} onChange={(v) => apply({ ...draft, name: v })} invalid={!draft.name.trim()} />
         </Field>
         <Field label={L.version}>
           <Text editable={editable} mono value={draft.version} placeholder="1.0.0" onChange={(v) => apply({ ...draft, version: v })} />
@@ -540,7 +569,7 @@ export function DomainPanel({ draft, apply, editable, labels: L, issues, select,
             <div className="dc-card" key={name}>
               <div className="dc-card-body">
                 <div className="dc-grid" style={{ alignItems: 'end' }}>
-                  <Field label={L.fieldTypeName} error={editable && bad ? 'identifier, not a builtin' : undefined}>
+                  <Field label={L.fieldTypeName} error={editable && bad ? L.fieldTypeNameHint : undefined}>
                     {editable ? (
                       <BufferedInput<string>
                         value={name}
@@ -557,7 +586,7 @@ export function DomainPanel({ draft, apply, editable, labels: L, issues, select,
                     )}
                   </Field>
                   <Field label={L.baseType}>
-                    <Select editable={editable} mono value={def.type} options={typeOptions(draft, L, name, extraTypes)} onChange={(v) => apply(setFieldType(draft, name, { ...def, type: v }))} />
+                    <Select editable={editable} mono value={def.type} options={typeOptions(draft, L, extraTypes, { exclude: name })} onChange={(v) => apply(setFieldType(draft, name, { ...def, type: v }))} />
                   </Field>
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 30 }}>
                     <Check editable={editable} checked={!!def.list} label={L.list} onChange={(v) => apply(setFieldType(draft, name, { ...def, list: v || undefined }))} />
@@ -566,17 +595,11 @@ export function DomainPanel({ draft, apply, editable, labels: L, issues, select,
                   </div>
                 </div>
                 <div className="dc-grid dc-grid-detail">
-                  <Field label={L.description}>
-                    <Text editable={editable} value={def.description} onChange={(v) => apply(setFieldType(draft, name, { ...def, description: v || undefined }))} />
+                  <Field label={L.description} grow>
+                    <Text editable={editable} small value={def.description} onChange={(v) => apply(setFieldType(draft, name, { ...def, description: v || undefined }))} />
                   </Field>
                   <Field label={L.searchable}>
-                    <Select
-                      editable={editable}
-                      small
-                      value={def.searchable === undefined ? '' : def.searchable ? 'true' : 'false'}
-                      options={[{ value: '', label: L.searchableDefault }, { value: 'true', label: L.yes }, { value: 'false', label: L.no }]}
-                      onChange={(v) => apply(setFieldType(draft, name, { ...def, searchable: v === '' ? undefined : v === 'true' }))}
-                    />
+                    <YesNo editable={editable} value={def.searchable} unsaid={L.searchableDefault} labels={L} onChange={(v) => apply(setFieldType(draft, name, { ...def, searchable: v }))} />
                   </Field>
                   <Field label={L.sensitivity}>
                     <Select
@@ -594,7 +617,7 @@ export function DomainPanel({ draft, apply, editable, labels: L, issues, select,
                     />
                   </Field>
                   <Field label={L.unit}>
-                    <Text editable={editable} mono value={def.unit ?? ''} placeholder="EUR" onChange={(v) => apply(setFieldType(draft, name, { ...def, unit: v.trim() || undefined }))} />
+                    <Text editable={editable} small mono value={def.unit ?? ''} placeholder="EUR" onChange={(v) => apply(setFieldType(draft, name, { ...def, unit: v.trim() || undefined }))} />
                   </Field>
                 </div>
                 <Field label={L.rules}>
@@ -630,7 +653,7 @@ export function ScopePanel({ draft, apply, editable, labels: L, issues, select, 
       <div className="dc-panel-head">
         <div>
           <div className="dc-kicker">{L.scope}</div>
-          <h3 className="dc-title dc-mono">{scope.name || '—'}</h3>
+          <h3 className="dc-title dc-mono">{scope.name || L.unnamed}</h3>
         </div>
         {editable && (
           <div className="dc-actions">
@@ -661,10 +684,10 @@ export function ScopePanel({ draft, apply, editable, labels: L, issues, select, 
               format={v => v}
               parse={raw => {
                 const v = normalizeScopeName(raw);
-                return v && SCOPE_RE.test(v) ? { ok: true, value: v } : { ok: false };
+                const taken = draft.scopes.some((s, i) => i !== index && s.name === v);
+                return SCOPE_RE.test(v) && !taken ? { ok: true, value: v } : { ok: false };
               }}
               onCommit={v => apply(renameScope(draft, index, v))}
-              placeholder="my-scope"
               small={false}
               mono
               ariaLabel={L.scopeName}
@@ -720,27 +743,31 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
   const [open, setOpen] = useState<number | null>(null);
   const [focusRow, setFocusRow] = useState<number | null>(null);
   const tabsId = useId();
+  /** Opens the view where an issue is put right, and the row of the property it is about. */
+  const goTo = ({ target, field, rule }: ComposerIssue) => {
+    if (target.kind !== 'model') return;
+    // A missing key and too many properties are put right in the fields, whatever else a model says in its settings
+    const inFields = target.property !== undefined || field === 'key' || rule === 'embeddedValueTooLarge';
+    setView(target.mapping !== undefined ? 'mappings' : inFields ? 'fields' : 'settings');
+    const at = target.property === undefined ? -1 : model.properties.findIndex((p) => p.name === target.property);
+    if (at >= 0) setOpen(at);
+  };
   useEffect(() => {
-    const target = props.issueTarget?.target;
-    if (target?.kind !== 'model') return;
-    setView(target.mapping !== undefined ? 'mappings' : target.property ? 'fields' : 'settings');
-    if (target.property) setOpen(model.properties.findIndex((p) => p.name === target.property));
+    if (props.issueTarget) goTo(props.issueTarget);
   }, [props.issueTarget]);
+  const kinds = useMemo(() => classifyModels(withExtraTypes(toDocument(draft), props.extraTypes)), [draft, props.extraTypes]);
   if (!model) return null;
 
   const modelIssues = issues.byModel.get(index) ?? [];
   const propIssues = (name: string) => modelIssues.filter((i) => i.target.kind === 'model' && i.target.property === name);
   const nameBad = !MODEL_RE.test(model.name);
   const ttlBad = !!model.ttl && !TTL_RE.test(model.ttl);
-  const kind = useMemo(() => {
-    try {
-      return classifyModel(toDocument({ ...draft, models: [model] }).models![0]);
-    } catch {
-      return undefined;
-    }
-  }, [draft, model]);
+  // A value that is held leaves these to the property that holds it. What a document says all the same is shown, to be taken away
+  const heldValue = kinds[index] === 'value' && draft.models.some((m) => m.properties.some((p) => p.type === EMBEDDED_VALUE_PREFIX + model.name));
+  const showAuthority = !heldValue || model.authority !== undefined;
+  const showEphemeral = !heldValue || model.ephemeral !== undefined;
 
-  const scopeOptions = [{ value: '', label: L.noScope }, ...draft.scopes.map((s) => ({ value: s.name, label: s.name }))];
+  const scopeOptions = [{ value: '', label: L.noScope }, ...new Set(draft.scopes.map((s) => s.name).filter(Boolean))];
 
   const head = (
     <div className="dc-panel-head">
@@ -748,7 +775,7 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
         <div className="dc-kicker">
           <button type="button" className="dc-link" onClick={() => select({ kind: 'domain' })} disabled={mode === 'mappings'}>{draft.name || L.domain}</button>
           <span className="dc-breadcrumb-divider">/</span>{model.scope || L.unscoped}
-          {kind && <span className="dc-badge" style={{ marginLeft: 8, textTransform: 'none', letterSpacing: 0 }}>{kind}</span>}
+          <span className="dc-badge" style={{ marginLeft: 8, textTransform: 'none', letterSpacing: 0 }}>{kinds[index]}</span>
         </div>
         <h3 className="dc-title">{model.name || L.unnamed}</h3>
         {model.description && <p className="dc-panel-description">{model.description}</p>}
@@ -805,10 +832,10 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
             format={v => v}
             parse={raw => {
               const v = normalizeModelName(raw);
-              return v && MODEL_RE.test(v) ? { ok: true, value: v } : { ok: false };
+              const taken = draft.models.some((m, i) => i !== index && m.name === v);
+              return MODEL_RE.test(v) && !taken ? { ok: true, value: v } : { ok: false };
             }}
-            onCommit={v => apply(updateModel(draft, index, { name: v }))}
-            placeholder="MyModel"
+            onCommit={v => apply(renameModel(draft, index, v))}
             small={false}
             mono
             ariaLabel={L.modelName}
@@ -820,14 +847,16 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
       <Field label={L.scope}>
         <Select editable={editable} mono value={model.scope ?? ''} options={scopeOptions} onChange={(v) => apply(updateModel(draft, index, { scope: v || undefined }))} />
       </Field>
-      <Field label={L.authority} hint={editable ? authoritySentence(L, model.authority) ?? L.authorityHint : undefined}>
-        <Select
-          editable={editable}
-          value={model.authority ?? ''}
-          options={[{ value: '', label: '' }, ...MODEL_AUTHORITIES.map((a) => ({ value: a, label: a, title: authoritySentence(L, a) }))]}
-          onChange={(v) => apply(updateModel(draft, index, { authority: (v || undefined) as ModelAuthority | undefined }))}
-        />
-      </Field>
+      {showAuthority && (
+        <Field label={L.authority} hint={editable ? authoritySentence(L, model.authority) ?? L.authorityHint : undefined}>
+          <Select
+            editable={editable}
+            value={model.authority ?? ''}
+            options={[{ value: '', label: '' }, ...MODEL_AUTHORITIES.map((a) => ({ value: a, label: a, title: authoritySentence(L, a) }))]}
+            onChange={(v) => apply(updateModel(draft, index, { authority: (v || undefined) as ModelAuthority | undefined }))}
+          />
+        </Field>
+      )}
       <Field label={L.ttl} hint={editable ? L.ttlHint : undefined} error={ttlBad ? L.ttlHint : undefined}>
         <Text editable={editable} mono value={model.ttl ?? ''} placeholder="30d" invalid={ttlBad} onChange={(v) => apply(updateModel(draft, index, { ttl: v.trim() || undefined }))} />
       </Field>
@@ -845,8 +874,9 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
       <Field label={L.display} hint={editable ? L.displayHint : undefined}>
         <Text editable={editable} mono value={model.display ?? ''} placeholder="{name}" onChange={(v) => apply(updateModel(draft, index, { display: v || undefined }))} />
       </Field>
-      <div style={{ display: 'flex', alignItems: 'center', minHeight: 30, paddingTop: editable ? 18 : 0 }}>
+      <div style={{ display: 'flex', gap: 14, alignItems: 'center', minHeight: 30, paddingTop: editable ? 18 : 0 }}>
         <Check editable={editable} checked={!!model.deprecated} label={L.deprecated} onChange={(v) => apply(updateModel(draft, index, { deprecated: v || undefined }))} />
+        {showEphemeral && <Check editable={editable} checked={!!model.ephemeral} label={L.ephemeral} title={L.ephemeralHint} onChange={(v) => apply(updateModel(draft, index, { ephemeral: (v && !heldValue) || undefined }))} />}
       </div>
       <Field label={L.description} grow>
         <Text editable={editable} multiline value={model.description} onChange={(v) => apply(updateModel(draft, index, { description: v || undefined }))} />
@@ -855,12 +885,6 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
   );
 
   const modelLevelIssues = modelIssues.filter((i) => i.target.kind === 'model' && i.target.mapping === undefined);
-  const navigate = (i: ComposerIssue) => {
-    const prop = i.target.kind === 'model' ? i.target.property : undefined;
-    const at = prop === undefined ? -1 : model.properties.findIndex((p) => p.name === prop);
-    setView('fields');
-    if (at >= 0) setOpen(at);
-  };
 
   // Read-only renders as one continuous, printable document: fields, then mappings.
   if (!editable) {
@@ -869,7 +893,7 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
         {head}
         <IssueList issues={modelLevelIssues} labels={L} />
         {settings}
-        <PropertiesTable {...props} model={model} open={open} setOpen={setOpen} focusRow={focusRow} setFocusRow={setFocusRow} propIssues={propIssues} />
+        <PropertiesTable {...props} model={model} kinds={kinds} open={open} setOpen={setOpen} focusRow={focusRow} setFocusRow={setFocusRow} propIssues={propIssues} />
         <MappingsSection {...props} model={model} />
         <TrySection draft={draft} model={model} labels={L} extraTypes={props.extraTypes} />
       </>
@@ -879,7 +903,7 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
   return (
     <>
       {head}
-      <IssueList issues={modelLevelIssues} labels={L} onNavigate={navigate} />
+      <IssueList issues={modelLevelIssues} labels={L} onNavigate={goTo} />
       <HintList
         hints={hints?.byModel.get(index) ?? []}
         labels={L}
@@ -897,7 +921,7 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
         { value: 'settings', label: L.settings },
       ]} />
       <div className="dc-subview" role="tabpanel" id={`${tabsId}-fields`} aria-labelledby={`${tabsId}-fields-tab`} hidden={view !== 'fields'}>
-        <PropertiesTable {...props} model={model} open={open} setOpen={setOpen} focusRow={focusRow} setFocusRow={setFocusRow} propIssues={propIssues} />
+        <PropertiesTable {...props} model={model} kinds={kinds} open={open} setOpen={setOpen} focusRow={focusRow} setFocusRow={setFocusRow} propIssues={propIssues} />
       </div>
       <div className="dc-subview" role="tabpanel" id={`${tabsId}-mappings`} aria-labelledby={`${tabsId}-mappings-tab`} hidden={view !== 'mappings'}>
         <MappingsSection {...props} model={model} />
@@ -906,7 +930,7 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
         {view === 'try' && <TrySection draft={draft} model={model} labels={L} extraTypes={props.extraTypes} />}
       </div>
       <div className="dc-subview dc-section" role="tabpanel" id={`${tabsId}-settings`} aria-labelledby={`${tabsId}-settings-tab`} hidden={view !== 'settings'}>
-        <SectionHead title={L.settings} hint={L.modelSettingsHint} />
+        <SectionHead title={L.settings} hint={heldValue ? L.valueHint : L.modelSettingsHint} />
         {settings}
       </div>
     </>
@@ -918,6 +942,18 @@ export function ModelPanel(props: PanelProps & { index: number; issueTarget?: Co
 // ---------------------------------------------------------------------------
 
 type TryIssue = { severity: 'error' | 'warning'; field?: string; message: string };
+
+/** The names in a record that its model does not have, also inside the values it holds. */
+function unknownNames(record: object, model: DomainModel, path = ''): string[] {
+  return Object.entries(record).flatMap(([name, held]) => {
+    const property = (model.properties ?? []).find((p) => p.name === name);
+    if (!property) return [path + name];
+    const value = property.embeddedModel;
+    if (!value) return [];
+    const inside = (v: unknown, at: string) => (v !== null && typeof v === 'object' && !Array.isArray(v) ? unknownNames(v, value, `${at}.`) : []);
+    return Array.isArray(held) ? held.flatMap((v, i) => inside(v, `${path}${name}[${i}]`)) : inside(held, path + name);
+  });
+}
 
 /**
  * A record of the model to try: an example that follows its types and rules, which the
@@ -953,12 +989,11 @@ function TrySection({ draft, model, labels: L, extraTypes }: { draft: DomainDraf
     }
     if (record === null || typeof record !== 'object' || Array.isArray(record)) return [{ severity: 'error', message: L.tryNotRecord }];
     const result = validateInstance(record as Record<string, unknown>, made.resolved, undefined, made.formats);
-    const known = new Set((made.resolved.properties ?? []).map((p) => p.name));
     return [
       ...result.errors.map((e): TryIssue => ({ severity: 'error', field: e.field, message: e.message })),
       ...result.warnings.map((e): TryIssue => ({ severity: 'warning', field: e.field, message: e.message })),
       // A name the model does not have checks nothing: usually a slip of the keyboard
-      ...Object.keys(record).filter((k) => !known.has(k)).map((k): TryIssue => ({ severity: 'warning', field: k, message: fmt(L.tryUnknown, { name: k }) })),
+      ...unknownNames(record, made.resolved).map((name): TryIssue => ({ severity: 'warning', field: name, message: fmt(L.tryUnknown, { name }) })),
     ];
   }, [text, made, L]);
 
@@ -1039,6 +1074,7 @@ function PropertiesTable({
   labels: L,
   index,
   model,
+  kinds,
   open,
   setOpen,
   focusRow,
@@ -1049,6 +1085,8 @@ function PropertiesTable({
 }: PanelProps & {
   index: number;
   model: ComposerModel;
+  /** What each model of the domain is. */
+  kinds: ModelType[];
   open: number | null;
   setOpen: (n: number | null) => void;
   focusRow: number | null;
@@ -1056,12 +1094,14 @@ function PropertiesTable({
   propIssues: (name: string) => ComposerIssue[];
 }) {
   const props = model.properties;
+  const isValue = kinds[index] === 'value';
   const set = (i: number, patch: Partial<ComposerField>) => apply(updateProperty(draft, index, i, patch));
   const add = () => {
     const names = new Set(props.map((p) => p.name));
     let n = props.length + 1;
     while (names.has(`field${n}`)) n++;
-    apply(addProperty(draft, index, { name: `field${n}` }));
+    // A value model has only immutable properties: with another one it would be a value no more
+    apply(addProperty(draft, index, { name: `field${n}`, rules: isValue ? [{ type: 'immutable' }] : [] }));
     setFocusRow(props.length);
     setOpen(null);
   };
@@ -1069,7 +1109,11 @@ function PropertiesTable({
     apply(moveProperty(draft, index, from, to));
     if (open !== null) setOpen(movedIndex(open, from, to));
   });
-  const types = typeOptions(draft, L, undefined, extraTypes);
+  const names = draft.models.map((m) => m.name);
+  const types = typeOptions(draft, L, extraTypes, {
+    references: names.filter(Boolean),
+    values: names.filter((name, i) => name && name !== model.name && kinds[i] === 'value'),
+  });
   const cols = editable ? 8 : 6;
 
   return (
@@ -1105,18 +1149,22 @@ function PropertiesTable({
                 const siblings = props.filter((_, k) => k !== i).map((s) => s.name).filter(Boolean);
                 const rTitle = ruleTitle(p.rules, L);
                 const overrides = !!p.authority && p.authority !== (model.authority ?? 'internal');
+                // Offered where it can be said. What a document says all the same is shown, to be taken away
+                const showKey = !editable || !isEmbeddedValue(p.type) || p.key;
+                const showAuthority = !isValue || p.authority !== undefined;
+                const showEphemeral = (!isValue && (!p.key || !!model.ephemeral)) || p.ephemeral !== undefined;
                 return (
                   <Fragment key={i}>
-                    <tr className={cx(editable && isOpen && 'dc-row-open', errs.length > 0 && 'dc-row-err', editable && reorder.rowClass(i)) || undefined} {...(editable ? reorder.rowProps(i) : {})}>
+                    <tr className={cx(isOpen && 'dc-row-open', errs.length > 0 && 'dc-row-err', editable && reorder.rowClass(i)) || undefined} {...(editable ? reorder.rowProps(i) : {})}>
                       {editable && (
                         <td className="dc-cell-grip">
                           <DragHandle label={L.reorderRows} handleProps={reorder.handleProps(i)} />
                         </td>
                       )}
                       <td>
-                        {editable && <button type="button" className="dc-icon-btn" aria-expanded={isOpen} aria-label={`${L.details}: ${p.name}`} title={L.details} onClick={() => setOpen(isOpen ? null : i)}>
+                        <button type="button" className="dc-icon-btn" aria-expanded={isOpen} aria-label={`${L.details}: ${p.name}`} title={L.details} onClick={() => setOpen(isOpen ? null : i)}>
                           <span className="dc-chevron" data-open={isOpen}><Icon.chevron /></span>
-                        </button>}
+                        </button>
                       </td>
                       <td style={{ minWidth: 140 }}>
                         {editable ? (
@@ -1142,24 +1190,18 @@ function PropertiesTable({
                       </td>
                       <td style={{ minWidth: 110 }}>
                         <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                          <Select editable={editable} small mono value={p.type} options={types} onChange={(v) => set(i, { type: v })} ariaLabel={L.type} />
+                          <Select editable={editable} small mono value={p.type} options={types} onChange={(v) => set(i, isModelReference(v) ? { type: v } : { type: v, relation: undefined })} ariaLabel={L.type} />
                           {rTitle && (
                             <Tip label={rTitle}>
-                              {editable ? (
-                                <button type="button" className="dc-icon-btn dc-icon-rule" aria-label={`${L.rules}: ${p.name}`} onClick={() => setOpen(isOpen ? null : i)}>
-                                  <Icon.alert />
-                                </button>
-                              ) : (
-                                <span className="dc-icon-rule">
-                                  <Icon.alert />
-                                </span>
-                              )}
+                              <button type="button" className="dc-icon-btn dc-icon-rule" aria-label={`${L.rules}: ${p.name}`} onClick={() => setOpen(isOpen ? null : i)}>
+                                <Icon.alert />
+                              </button>
                             </Tip>
                           )}
                         </div>
                       </td>
                       <td className="dc-center"><Check editable={editable} checked={p.required} onChange={(v) => set(i, { required: v })} title={L.required} /></td>
-                      <td className="dc-center"><Check editable={editable} checked={p.key} onChange={(v) => set(i, { key: v, required: v ? true : p.required })} title={L.key} /></td>
+                      <td className="dc-center">{showKey && <Check editable={editable} checked={p.key} onChange={(v) => set(i, { key: v, required: v ? true : p.required })} title={L.key} />}</td>
                       <td className="dc-center"><Check editable={editable} checked={p.list} onChange={(v) => set(i, { list: v })} title={L.list} /></td>
                       {editable && (
                         <td>
@@ -1169,32 +1211,35 @@ function PropertiesTable({
                         </td>
                       )}
                     </tr>
-                    {editable && isOpen && (
+                    {isOpen && (
                       <tr className="dc-detail">
                         <td colSpan={cols}>
                           <div className="dc-detail-inner">
                             <IssueList issues={propIssues(p.name)} labels={L} />
                             <div className="dc-grid dc-grid-detail">
-                              <Field label={L.description}>
-                                <Text editable={editable} value={p.description} onChange={(v) => set(i, { description: v || undefined })} />
-                              </Field>
-                              <Field label={L.authority} hint={authoritySentence(L, p.authority) ?? L.authorityProperty}>
-                                <Select
-                                  editable={editable}
-                                  small
-                                  value={p.authority ?? ''}
-                                  options={[{ value: '', label: '' }, ...MODEL_AUTHORITIES.map((a) => ({ value: a, label: a, title: authoritySentence(L, a) }))]}
-                                  onChange={(v) => set(i, { authority: (v || undefined) as ModelAuthority | undefined })}
-                                />
-                              </Field>
+                              {editable && (
+                                <Field label={L.description} grow>
+                                  <Text editable small value={p.description} onChange={(v) => set(i, { description: v || undefined })} />
+                                </Field>
+                              )}
+                              {showAuthority && (
+                                <Field label={L.authority} hint={authoritySentence(L, p.authority) ?? L.authorityProperty}>
+                                  <Select
+                                    editable={editable}
+                                    small
+                                    value={p.authority ?? ''}
+                                    options={[{ value: '', label: L.asModel }, ...MODEL_AUTHORITIES.map((a) => ({ value: a, label: a, title: authoritySentence(L, a) }))]}
+                                    onChange={(v) => set(i, { authority: (v || undefined) as ModelAuthority | undefined })}
+                                  />
+                                </Field>
+                              )}
+                              {showEphemeral && (
+                                <Field label={L.ephemeral} hint={L.ephemeralHint}>
+                                  <YesNo editable={editable} value={p.ephemeral} unsaid={L.asModel} labels={L} onChange={(v) => set(i, { ephemeral: v })} />
+                                </Field>
+                              )}
                               <Field label={L.searchable}>
-                                <Select
-                                  editable={editable}
-                                  small
-                                  value={p.searchable === undefined ? '' : p.searchable ? 'true' : 'false'}
-                                  options={[{ value: '', label: L.searchableDefault }, { value: 'true', label: L.yes }, { value: 'false', label: L.no }]}
-                                  onChange={(v) => set(i, { searchable: v === '' ? undefined : v === 'true' })}
-                                />
+                                <YesNo editable={editable} value={p.searchable} unsaid={L.searchableDefault} labels={L} onChange={(v) => set(i, { searchable: v })} />
                               </Field>
                               <Field label={L.sensitivity}>
                                 <Select
@@ -1212,13 +1257,14 @@ function PropertiesTable({
                                 />
                               </Field>
                               <Field label={L.unit}>
-                                <Text editable={editable} mono value={p.unit ?? ''} placeholder="EUR" onChange={(v) => set(i, { unit: v.trim() || undefined })} />
+                                <Text editable={editable} small mono value={p.unit ?? ''} placeholder="EUR" onChange={(v) => set(i, { unit: v.trim() || undefined })} />
                               </Field>
-                              <div style={{ display: 'flex', alignItems: 'center', minHeight: 30, paddingTop: 18 }}>
+                              <div style={{ display: 'flex', paddingTop: 22 }}>
                                 <Check editable={editable} checked={!!p.deprecated} label={L.deprecated} onChange={(v) => set(i, { deprecated: v || undefined })} />
                               </div>
                             </div>
-                            {p.type.startsWith('#') && (() => {
+                            {isValue && <p className="dc-hint">{L.valueHint}</p>}
+                            {(isModelReference(p.type) || p.relation) && (() => {
                               const patchRel = (patch: Partial<PropertyRelation>) => {
                                 const next: PropertyRelation = { ...(p.relation ?? {}), ...patch };
                                 const cleaned: PropertyRelation = {};
@@ -1232,16 +1278,16 @@ function PropertiesTable({
                                 <Field label={L.relation}>
                                   <div className="dc-grid dc-grid-detail">
                                     <Field label={L.relationAs}>
-                                      <Text editable={editable} mono value={p.relation?.as ?? ''} onChange={(v) => patchRel({ as: v })} />
+                                      <Text editable={editable} small mono value={p.relation?.as ?? ''} onChange={(v) => patchRel({ as: v })} />
                                     </Field>
                                     <Field label={L.relationDescription}>
-                                      <Text editable={editable} value={p.relation?.description ?? ''} onChange={(v) => patchRel({ description: v })} />
+                                      <Text editable={editable} small value={p.relation?.description ?? ''} onChange={(v) => patchRel({ description: v })} />
                                     </Field>
                                     <Field label={L.relationInverse}>
-                                      <Text editable={editable} mono value={p.relation?.inverse ?? ''} onChange={(v) => patchRel({ inverse: v })} />
+                                      <Text editable={editable} small mono value={p.relation?.inverse ?? ''} onChange={(v) => patchRel({ inverse: v })} />
                                     </Field>
                                     <Field label={L.relationInverseDescription}>
-                                      <Text editable={editable} value={p.relation?.inverseDescription ?? ''} onChange={(v) => patchRel({ inverseDescription: v })} />
+                                      <Text editable={editable} small value={p.relation?.inverseDescription ?? ''} onChange={(v) => patchRel({ inverseDescription: v })} />
                                     </Field>
                                   </div>
                                 </Field>
@@ -1279,7 +1325,7 @@ function PropertiesTable({
 function MappingsSection({ draft, apply, editable, labels: L, index, model, issues }: PanelProps & { index: number; model: ComposerModel }) {
   const listId = useId();
   const maps = model.mapsFrom;
-  const propNames = model.properties.map((p) => p.name).filter(Boolean);
+  const targets = useMemo(() => mappingTargets(draft, index), [draft, index]);
   const modelIssues = issues.byModel.get(index) ?? [];
   const add = () => apply(addMapping(draft, index, { name: `${model.name || 'Source'}Source`, fields: [] }));
   return (
@@ -1287,7 +1333,7 @@ function MappingsSection({ draft, apply, editable, labels: L, index, model, issu
       <SectionHead title={L.mappings} hint={editable ? L.mappingsHint : undefined} action={editable && maps.length > 0 && <AddButton primary label={L.addMapping} onClick={add} />} />
       {editable && (
         <datalist id={listId}>
-          {propNames.map((n) => <option key={n} value={n} />)}
+          {targets.map((name) => <option key={name} value={name} />)}
         </datalist>
       )}
       {maps.length === 0 &&

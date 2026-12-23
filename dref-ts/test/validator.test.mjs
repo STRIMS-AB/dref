@@ -40,7 +40,7 @@ test('validateProperty: languageCode and text rules', () => {
   const textProp = {
     name: 'bio',
     type: 'String',
-    rules: [{ type: 'text', param: 'en' }, { type: 'text' }]
+    rules: [{ type: 'text' }]
   };
   const res = validateProperty('Any prose passes.', textProp);
   assert.equal(res.isValid, true, 'text is a marker: no value-level enforcement');
@@ -252,8 +252,7 @@ test('validateModel: rule parameter shapes are validated eagerly', () => {
     [{ type: 'enum', param: 'active' }, 'enum requires a non-empty array of string values'],
     [{ type: 'range', param: [1, 10] }, 'range requires an object parameter'],
     [{ type: 'range', param: { min: '0' } }, 'range requires a numeric min'],
-    [{ type: 'text', param: 'english' }, 'text parameter must be a BCP-47 language tag'],
-    [{ type: 'text', param: 42 }, 'text parameter must be a string language tag'],
+    [{ type: 'text', param: 'en' }, 'text does not accept a parameter'],
     [{ type: 'languageCode', param: 'en' }, 'languageCode does not accept a parameter'],
     [{ type: 'email', param: true }, 'email does not accept a parameter'],
     [{ type: 'immutable', param: 'x' }, 'immutable does not accept a parameter']
@@ -265,8 +264,7 @@ test('validateModel: rule parameter shapes are validated eagerly', () => {
     assert.ok(res.errors.some(e => e.field === 'value' && e.rule === 'param'), `${why}: ${JSON.stringify(res.errors)}`);
   }
 
-  // Valid parameter shapes pass, including omitted optional bounds and the
-  // optional BCP-47 parameter of the text marker.
+  // Valid parameter shapes pass, including omitted optional bounds.
   const ok = validateModel({
     ...base,
     properties: [
@@ -277,14 +275,26 @@ test('validateModel: rule parameter shapes are validated eagerly', () => {
         rules: [
           { type: 'minLength', param: 3 },
           { type: 'email' },
-          { type: 'text' },
-          { type: 'text', param: 'en' }
+          { type: 'text' }
         ]
       },
       { name: 'tags', type: 'String', list: true, rules: [{ type: 'range', param: { max: 10 } }] }
     ]
   });
   assert.equal(ok.isValid, true, JSON.stringify(ok.errors));
+});
+
+test('a wrong parameter: the error says what is there in its place', () => {
+  const said = (rule) => validateModel({ name: 'M', properties: [{ name: 'id', type: 'String', key: true, rules: [rule] }] }).errors[0].message;
+  assert.equal(said({ type: 'minLength' }), "Rule 'minLength' requires an integer parameter, got none.");
+  assert.equal(said({ type: 'minLength', param: 2.5 }), "Rule 'minLength' requires an integer parameter, got 2.5.");
+  assert.equal(said({ type: 'pattern', param: '' }), "Rule 'pattern' requires a non-empty string parameter, got an empty one.");
+  const step = (transform) => validateModel({
+    name: 'M', properties: [{ name: 'id', type: 'String', key: true }],
+    mapsFrom: [{ name: 'Row', fields: [{ from: 'a', to: 'id', transform: [transform] }] }],
+  }).errors[0].message;
+  assert.equal(step('join'), "Transform 'join' requires a text as its parameter, got none.");
+  assert.equal(step({ type: 'roundTo', param: '2' }), "Transform 'roundTo' requires a whole number as its parameter, got string.");
 });
 
 test('validateDomain: field type rule parameter shapes are validated', () => {
@@ -1083,10 +1093,10 @@ test('validateDomain: a rule that cannot run is reported on every property that 
     ]
   };
   assert.deepEqual(report(validateDomain(domain)), [
-    "Customer.id ruleType: Field declares type STRING but rule 'positive' targets NUMBER.",
+    "id ruleType: Field declares type STRING but rule 'positive' targets NUMBER.",
     "id ruleType: Field declares type INTEGER but rule 'trimmed' targets STRING.",
-    "Order.customer ruleType: Field declares type STRING but rule 'positive' targets NUMBER.",
-    "Order.customer ruleType: Field declares type STRING but rule 'isTrue' targets BOOLEAN."
+    "customer ruleType: Field declares type STRING but rule 'positive' targets NUMBER.",
+    "customer ruleType: Field declares type STRING but rule 'isTrue' targets BOOLEAN."
   ], "the field type's rule on its property, the key's on its reference, a reference's own on the key's type");
 });
 

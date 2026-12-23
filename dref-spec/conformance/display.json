@@ -1,0 +1,643 @@
+{
+  "about": "The label of a record (§2.6).",
+  "cases": [
+    {
+      "name": "a name alone",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "first",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "first", "type": "String" },
+              { "name": "last", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "first": "Ada", "last": "Berg" },
+      "expect": "Ada"
+    },
+    {
+      "name": "names in braces",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{first} {last}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "first", "type": "String" },
+              { "name": "last", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "first": "Ada", "last": "Berg" },
+      "expect": "Ada Berg"
+    },
+    {
+      "name": "text around the names",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "Order {id}: {first} ({last})",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "first", "type": "String" },
+              { "name": "last", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "id": "o1", "first": "Ada", "last": "Berg" },
+      "expect": "Order o1: Ada (Berg)"
+    },
+    {
+      "name": "blanks inside the braces",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{ first }",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "first", "type": "String" }]
+          }
+        ]
+      },
+      "model": "Order", "data": { "first": "Ada" },
+      "expect": "Ada"
+    },
+    {
+      "name": "no display, no label",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "first", "type": "String" }]
+          }
+        ]
+      },
+      "model": "Order", "data": { "first": "Ada" },
+      "expect": null
+    },
+    {
+      "name": "a blank display, no label",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": " ",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "first", "type": "String" }]
+          }
+        ]
+      },
+      "model": "Order", "data": { "first": "Ada" },
+      "expect": null
+    },
+    {
+      "name": "a property inside a value",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order", "display": "{address.city}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "address", "type": "@Place" }]
+          }
+        ]
+      },
+      "model": "Order", "data": { "address": { "city": "Uppsala" } },
+      "expect": "Uppsala"
+    },
+    {
+      "name": "a path alone",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order", "display": "address.city",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "address", "type": "@Place" }]
+          }
+        ]
+      },
+      "model": "Order", "data": { "address": { "city": "Uppsala" } },
+      "expect": "Uppsala"
+    },
+    {
+      "name": "a property inside a value inside a value",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order", "display": "{first}, {address.spot.name}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "first", "type": "String" },
+              { "name": "address", "type": "@Place" }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "first": "Ada", "address": { "spot": { "name": "Gate 3" } } },
+      "expect": "Ada, Gate 3"
+    },
+    {
+      "name": "a value that is unset",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order", "display": "{first} {address.city}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "first", "type": "String" },
+              { "name": "address", "type": "@Place" }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "first": "Ada", "address": null },
+      "expect": "Ada"
+    },
+    {
+      "name": "something that is not a value",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order", "display": "{first} {address.city}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "first", "type": "String" },
+              { "name": "address", "type": "@Place" }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "first": "Ada", "address": "Uppsala" },
+      "expect": "Ada"
+    },
+    {
+      "name": "a property whose own name has a dot",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{ship.to}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "ship.to", "type": "String" }]
+          }
+        ]
+      },
+      "model": "Order", "data": { "ship.to": "Uppsala", "ship": { "to": "Gävle" } },
+      "expect": "Uppsala"
+    },
+    {
+      "name": "unset properties give nothing",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{first} {id} {last}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "first", "type": "String" },
+              { "name": "last", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "first": "Ada", "id": null, "last": "" },
+      "expect": "Ada"
+    },
+    {
+      "name": "a property called constructor that is unset",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{first} {constructor}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "first", "type": "String" },
+              { "name": "constructor", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "first": "Ada" },
+      "expect": "Ada"
+    },
+    {
+      "name": "nothing between two values leaves one blank",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{first} {id} {last}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "first", "type": "String" },
+              { "name": "last", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "first": "Ada", "last": "Berg" },
+      "expect": "Ada Berg"
+    },
+    {
+      "name": "the text around stays when one value is there",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{first} ({last})",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "first", "type": "String" },
+              { "name": "last", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "first": "Ada" },
+      "expect": "Ada ()"
+    },
+    {
+      "name": "no value, no label",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "Order {id}",
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "model": "Order", "data": {},
+      "expect": null
+    },
+    {
+      "name": "values of blanks only, no label",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "Order {id}",
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "model": "Order", "data": { "id": " \t" },
+      "expect": null
+    },
+    {
+      "name": "blanks around a value and in a row",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{first}  {last}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "first", "type": "String" },
+              { "name": "last", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "first": " Ada\u00a0", "last": "\tvon  Berg\n" },
+      "expect": "Ada von Berg"
+    },
+    {
+      "name": "a whole number",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{total}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "model": "Order", "data": { "total": 20.0 },
+      "expect": "20"
+    },
+    {
+      "name": "a fraction",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{total} EUR",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "model": "Order", "data": { "total": 19.99 },
+      "expect": "19.99 EUR"
+    },
+    {
+      "name": "0 is a value",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{total}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "model": "Order", "data": { "total": 0 },
+      "expect": "0"
+    },
+    {
+      "name": "a number below 0",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{total}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "model": "Order", "data": { "total": -0.5 },
+      "expect": "-0.5"
+    },
+    {
+      "name": "a very small number",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{total}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "model": "Order", "data": { "total": 1e-7 },
+      "expect": "0.0000001"
+    },
+    {
+      "name": "a very large number",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{total}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "model": "Order", "data": { "total": 1e21 },
+      "expect": "1000000000000000000000"
+    },
+    {
+      "name": "false is a value",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "paid: {paid}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "paid", "type": "Boolean" }]
+          }
+        ]
+      },
+      "model": "Order", "data": { "paid": false },
+      "expect": "paid: false"
+    },
+    {
+      "name": "a list",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{tags}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "tags", "type": "String", "list": true }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "tags": ["new", "red"] },
+      "expect": "new, red"
+    },
+    {
+      "name": "a list of numbers",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{sizes}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "sizes", "type": "Number", "list": true }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "sizes": [1, 2.0, 2.5] },
+      "expect": "1, 2, 2.5"
+    },
+    {
+      "name": "elements that give nothing are left out",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{tags}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "tags", "type": "String", "list": true }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "tags": ["new", null, "", " ", { "a": 1 }, "red"] },
+      "expect": "new, red"
+    },
+    {
+      "name": "an empty list gives nothing",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{tags}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "tags", "type": "String", "list": true }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "tags": [] },
+      "expect": null
+    },
+    {
+      "name": "an object gives nothing",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{first} {last}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "first", "type": "String" },
+              { "name": "last", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "first": { "a": 1 }, "last": "Berg" },
+      "expect": "Berg"
+    },
+    {
+      "name": "a reference shows the key it holds",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order", "display": "for {buyer}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyer", "type": "#Customer" }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "buyer": "cus_1" },
+      "expect": "for cus_1"
+    },
+    {
+      "name": "a value in braces is not read again",
+      "ask": "display",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "display": "{first}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "first", "type": "String" },
+              { "name": "last", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "model": "Order", "data": { "first": "{last}", "last": "Berg" },
+      "expect": "{last}"
+    }
+  ]
+}

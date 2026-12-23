@@ -176,4 +176,86 @@ public class DrefDomainTest {
                 "the property's other rules still apply");
         assertTrue(DrefValidator.validateProperty("cus_1", id).isValid());
     }
+
+    // ------------------------------------------------------------------ what a document may not say
+
+    private static String refusal(Map<String, Object> document) {
+        return assertThrows(IllegalArgumentException.class, () -> DrefDomain.from(document)).getMessage();
+    }
+
+    private static Map<String, Object> customer(Map<String, Object> property) {
+        return domain(List.of(Map.of("name", "Customer", "properties", List.of(property("id", "String", true), property))));
+    }
+
+    @Test
+    void aDocumentThatCannotBeReadSaysWhere() {
+        assertEquals("Rule 'maxLength' of 'Customer.name' takes a whole number.",
+                refusal(customer(Map.of("name", "name", "type", "String", "rules", List.of(rule("maxLength", 2.5))))));
+        assertEquals("Rule 'pattern' of 'Customer.name' needs a parameter.",
+                refusal(customer(Map.of("name", "name", "type", "String", "rules", List.of(Map.of("type", "pattern"))))));
+        assertEquals("Rule 'after' of 'Customer.name' must name a property after its '$' ('$fieldName').",
+                refusal(customer(Map.of("name", "name", "type", "String", "rules", List.of(rule("after", "$"))))));
+        assertEquals("Rule 'email' of 'defaults.fields.Contact' takes no parameter.",
+                refusal(Map.of("name", "shop", "defaults", Map.of("fields", Map.of("Contact", Map.of("type", "String",
+                        "rules", List.of(rule("email", true))))))));
+        assertEquals("Property 'Customer.home' embeds unknown model '@Address' (declare the model in this domain).",
+                refusal(customer(Map.of("name", "home", "type", "@Address"))));
+        assertEquals("Property 'Customer.home' has an invalid embedded value '@address' (expected '@ModelName' with an upper-case model name).",
+                refusal(customer(Map.of("name", "home", "type", "@address"))));
+        assertEquals("models[0].properties[1].extensions must be an object, but got LIST.",
+                refusal(customer(Map.of("name", "name", "type", "String", "extensions", List.of("acme")))));
+        assertEquals("Unknown field type: 'string' of 'Customer.name' (declare it under defaults.fields or use a builtin type).",
+                refusal(customer(Map.of("name", "name", "type", "string"))), "a type is named as it is written in the specification");
+        assertEquals("Unknown field type: 'Text' of 'defaults.fields.Contact' (declare it under defaults.fields or use a builtin type).",
+                refusal(Map.of("name", "shop", "defaults", Map.of("fields", Map.of("Contact", Map.of("type", "Text"))))));
+    }
+
+    /** {@code from} refuses these, so only a domain made with the builders can hold them. */
+    @Test
+    void aDomainMadeWithTheBuildersIsCheckedLikeADocument() {
+        Map<String, DomainFieldType> fields = new java.util.LinkedHashMap<>();
+        fields.put("String", new DomainFieldType(FieldType.STRING, false, List.of()));
+        fields.put("e-mail", new DomainFieldType(FieldType.STRING, false, List.of()));
+        fields.put("Code", new DomainFieldType(FieldType.STRING, false, List.of(
+                new dev.regl.Rule(dev.regl.RuleType.MAX_LENGTH, 2.5), dev.regl.Rule.custom("startsLike", "$"))));
+        DrefDomain d = DrefDomain.builder("shop")
+                .defaults(new DomainDefaults(new Formats(" ", null, null), Map.of(), fields))
+                .scope(new DomainScope("sales")).scope(new DomainScope("sales"))
+                .model(DomainModel.builder("Customer")
+                        .property(Property.builder("id", FieldType.STRING).key(true).build())
+                        .property(Property.builder("country", FieldType.STRING).referenceModelName("Country").build())
+                        .property(Property.builder("agent", FieldType.STRING).referenceModelName("agent").build())
+                        .build())
+                .build();
+        assertEquals(List.of(
+                "defaults.formats.date pattern",
+                "defaults.fields.String shadowBuiltin",
+                "defaults.fields.e-mail pattern",
+                "defaults.fields.Code param",
+                "defaults.fields.Code fieldRef",
+                "scopes[sales] duplicateScope",
+                "Customer.country unknownModelReference",
+                "Customer.agent modelReference"),
+                d.validate().errors().stream().map(e -> e.field() + " " + e.rule()).toList());
+    }
+
+    @Test
+    void aModelWithoutANameIsReportedAndHidesNoOther() {
+        DrefDomain d = DrefDomain.builder("shop")
+                .model(DomainModel.builder(null)
+                        .property(Property.builder("id", FieldType.STRING).key(true).build())
+                        .build())
+                .model(DomainModel.builder("Money")
+                        .property(Property.builder("amount", FieldType.NUMBER).immutable().build())
+                        .build())
+                .model(DomainModel.builder("Order").display("{price.amount}")
+                        .property(Property.builder("id", FieldType.STRING).key(true).build())
+                        .property(Property.embedded("price", "Money").build())
+                        .build())
+                .build();
+        assertEquals(List.of("name pattern"), d.validate().errors().stream().map(e -> e.field() + " " + e.rule()).toList());
+        assertEquals(List.of("price.amount type"), DrefValidator.validateInstance(
+                Map.of("id", "o-1", "price", Map.of("amount", "10")), d.model("Order")).errors().stream()
+                .map(e -> e.field() + " " + e.rule()).toList());
+    }
 }

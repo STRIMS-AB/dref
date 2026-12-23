@@ -1,9 +1,6 @@
 package dev.dref;
 
 import dev.regl.Rule;
-import dev.regl.RuleType;
-import dev.regl.Range;
-import dev.regl.ParameterType;
 
 import dev.dref.annotation.Model;
 
@@ -21,32 +18,63 @@ import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * Builds a {@link DomainModel} from an annotated class — the model is described
  * in the class itself via {@link Model}, {@link dev.dref.annotation.Property} and the rule
  * annotations in {@code dev.regl.rules}.
+ *
+ * <p>A member whose own class is annotated with {@link Model}, or a list or an array of such a
+ * class, holds embedded values: the model of that class is built with it. A class without a key
+ * is a value, whose properties are immutable (specification §2.2).
  */
 public final class DrefModel {
 
     private DrefModel() {
     }
 
-
     public static DomainModel build(Class<?> type) {
         if (type == null) {
             throw new IllegalArgumentException("type must not be null.");
         }
+        return new Build().model(type);
+    }
 
+    /** One build: the models of a class and of the classes its members hold, each made once. */
+    private static final class Build {
+        private final Set<Class<?>> begun = new HashSet<>();
+        /** Read when a value is checked, by any thread: a class that holds itself is not there yet when it is needed. */
+        private final Map<Class<?>, DomainModel> built = new ConcurrentHashMap<>();
+
+        DomainModel model(Class<?> type) {
+            begun.add(type);
+            DomainModel model = build(type, this);
+            built.put(type, model);
+            return model;
+        }
+
+        /** Where the model of a class that a member holds is found. */
+        Supplier<DomainModel> of(Class<?> type) {
+            if (!begun.contains(type)) model(type);
+            return () -> built.get(type);
+        }
+    }
+
+    private static DomainModel build(Class<?> type, Build build) {
         Model model = type.getAnnotation(Model.class);
-        String name = (model != null && !model.name().isBlank()) ? model.name() : type.getSimpleName();
-        ModelAuthority authority = model != null ? model.authority() : ModelAuthority.INTERNAL;
+        String name = nameOf(type);
+        // The annotation cannot say whether its default was written: internal counts as not declared.
+        ModelAuthority authority = model != null && model.authority() != ModelAuthority.INTERNAL ? model.authority() : null;
         String ttl = (model != null && !model.ttl().isBlank()) ? model.ttl() : null;
         String scope = (model != null && !model.scope().isBlank()) ? model.scope() : null;
+        Boolean ephemeral = model != null && model.ephemeral() ? true : null;
         if (ttl != null && !ttl.matches("[1-9][0-9]*[smhdMy]")) {
             throw new IllegalArgumentException(
                     "Invalid ttl '" + ttl + "' on " + type.getName() + "; expected integer + unit (s, m, h, d, M, y).");
@@ -62,11 +90,17 @@ public final class DrefModel {
                             + "and @Property / rule annotations (dev.regl.rules) on its members.");
         }
 
-        List<Property> result = new ArrayList<>();
+        DomainModel.Builder result = DomainModel.builder(name).authority(authority).ttl(ttl).scope(scope).ephemeral(ephemeral);
+        boolean isValue = properties.values().stream().noneMatch(Candidate::isKey);
         for (Candidate candidate : properties.values()) {
-            result.add(candidate.toProperty());
+            result.property(candidate.toProperty(isValue, build));
         }
-        return new DomainModel(name, authority, ttl, null, scope, List.of(), result);
+        return result.build();
+    }
+
+    private static String nameOf(Class<?> type) {
+        Model model = type.getAnnotation(Model.class);
+        return (model != null && !model.name().isBlank()) ? model.name() : type.getSimpleName();
     }
 
     private static void collectFields(Class<?> type, Map<String, Candidate> out) {
@@ -227,6 +261,7 @@ public final class DrefModel {
         Boolean requiredOverride;
         Boolean keyOverride;
         Boolean listOverride;
+        Boolean ephemeralOverride;
         ModelAuthority authorityOverride;
         final Map<String, Rule> rules = new LinkedHashMap<>();
 
@@ -236,6 +271,7 @@ public final class DrefModel {
             if (override || requiredOverride == null) requiredOverride = p.required();
             if (override || keyOverride == null) keyOverride = p.key();
             if (override || listOverride == null) listOverride = p.list();
+            if (p.ephemeral() && (override || ephemeralOverride == null)) ephemeralOverride = true;
             if (override || typeOverride == FieldType.INFERRED) typeOverride = p.type();
             if (!p.authority().isBlank() && (override || authorityOverride == null)) {
                 authorityOverride = ModelAuthority.fromString(p.authority());
@@ -254,24 +290,43 @@ public final class DrefModel {
             return field != null ? field.getGenericType() : getter.getGenericReturnType();
         }
 
-        Property toProperty() {
+        boolean isKey() {
+            return Boolean.TRUE.equals(keyOverride);
+        }
+
+        /** The annotated class whose instances the member holds, one or a list of them, or {@code null}. */
+        Class<?> heldClass() {
+            Class<?> held = isCollection(javaType()) ? elementClass(javaType(), genericType()) : javaType();
+            return held != null && held.isAnnotationPresent(Model.class) ? held : null;
+        }
+
+        Property toProperty(boolean ofValue, Build build) {
             String propertyName = (nameOverride != null && !nameOverride.isBlank()) ? nameOverride : key;
-            FieldType propertyType = (typeOverride != null && typeOverride != FieldType.INFERRED)
-                    ? typeOverride
+            boolean typed = typeOverride != null && typeOverride != FieldType.INFERRED;
+            Class<?> held = typed ? null : heldClass();
+            FieldType propertyType = typed ? typeOverride
+                    : held != null ? FieldType.INFERRED
                     : inferType(javaType(), genericType());
-            boolean isList = listOverride != null ? listOverride : isCollection(javaType());
             Property.Builder builder = Property.builder(propertyName, propertyType)
                     .required(requiredOverride != null && requiredOverride)
-                    .key(keyOverride != null && keyOverride)
-                    .list(isList)
+                    .key(isKey())
+                    .list(Boolean.TRUE.equals(listOverride) || isCollection(javaType()))
+                    .immutable(ofValue)
                     .description(descriptionOverride);
+            if (held != null) {
+                builder.embeddedModelName(nameOf(held));
+            }
             if (authorityOverride != null) {
                 builder.authority(authorityOverride);
+            }
+            if (ephemeralOverride != null) {
+                builder.ephemeral(ephemeralOverride);
             }
             for (Rule c : rules.values()) {
                 builder.addRule(c);
             }
-            return builder.build();
+            Property property = builder.build();
+            return held == null ? property : property.lookingUp(build.of(held));
         }
     }
 }

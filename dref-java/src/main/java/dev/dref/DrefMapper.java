@@ -2,20 +2,17 @@ package dev.dref;
 
 import dev.regl.ValidationError;
 
-import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoField;
-import java.time.temporal.TemporalAccessor;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Applies a {@link MappingDefinition} to a foreign payload: reads each configured
@@ -50,8 +47,9 @@ public class DrefMapper {
      * {@code targetModel} and {@code domainFormats} tell the mapper which domain it is
      * importing into, so {@code formatDate} can emit the target model's format: the dref
      * domain {@code defaults.formats} selected by the mapped property's field type
-     * (falling back to the ISO standard). Custom transforms are resolved through
-     * {@code customResolver}.
+     * (falling back to the ISO standard). With a {@code targetModel}, a {@code to} such as
+     * {@code address.city} writes into the embedded value of that property, which is made
+     * when it is not there yet; without one it is the name of a property like any other.
      */
     public static MappingResult map(
             Map<String, Object> source,
@@ -69,11 +67,37 @@ public class DrefMapper {
         Map<String, Object> target = new LinkedHashMap<>();
         for (FieldMapping field : mapping.fields()) {
             Object value = readSource(source, field);
-            String outputFormat = resolveOutputFormat(field.targetProperty(), targetModel, domainFormats);
+            PropertyPath path = targetModel == null ? null : PropertyPath.of(targetModel, field.targetProperty());
+            String outputFormat = (domainFormats != null ? domainFormats : Formats.ISO)
+                    .outputSpec(path != null && path.isFound() ? path.property().type() : FieldType.DATETIME);
             Object mapped = applyChain(value, field.transforms(), customResolver, outputFormat);
-            target.put(field.targetProperty(), mapped);
+            if (path != null && path.names().size() > 1) {
+                writeInside(target, path.names(), mapped);
+            } else {
+                target.put(field.targetProperty(), mapped);
+            }
         }
         return MappingResult.valid(target);
+    }
+
+    /**
+     * Writes into the embedded values a path leads through. Each is copied first: an earlier field may
+     * have put the payload's own object there. A {@code null} writes nothing, so that a payload without
+     * an address does not make an empty one.
+     */
+    private static void writeInside(Map<String, Object> target, List<String> path, Object mapped) {
+        if (mapped == null) return;
+        int last = path.size() - 1;
+        Map<String, Object> at = target;
+        for (String holder : path.subList(0, last)) {
+            Map<String, Object> value = new LinkedHashMap<>();
+            if (at.get(holder) instanceof Map<?, ?> held) {
+                held.forEach((key, inside) -> value.put(String.valueOf(key), inside));
+            }
+            at.put(holder, value);
+            at = value;
+        }
+        at.put(path.get(last), mapped);
     }
 
     /**
@@ -97,21 +121,10 @@ public class DrefMapper {
         return present.isEmpty() ? null : present;
     }
 
-    private static String resolveOutputFormat(String targetProperty, DomainModel targetModel, Formats domainFormats) {
-        Formats formats = domainFormats != null ? domainFormats : Formats.ISO;
-        if (targetModel != null) {
-            for (Property property : targetModel.properties()) {
-                if (property.name().equals(targetProperty)) {
-                    return formats.outputSpec(property.type());
-                }
-            }
-        }
-        return formats.outputSpec(FieldType.DATETIME);
-    }
-
     /**
      * Runs a transform chain left to right. Null passes through untouched except
-     * through {@code default}, {@code constant} and {@code custom}.
+     * through {@code default}, {@code constant} and {@code custom}. A step that cannot
+     * be applied to its value leaves the value as it is.
      */
     public static Object applyChain(
             Object value,
@@ -160,122 +173,114 @@ public class DrefMapper {
     ) {
         TransformType type = transform.type();
         Object param = transform.param();
-
-        // STRING
-        if (value instanceof String str) {
-            return switch (type) {
-                case LOWER_CASE -> str.toLowerCase();
-                case UPPER_CASE -> str.toUpperCase();
-                case TRIM -> str.trim();
-                case PREFIX -> param + str;
-                case SUFFIX -> str + param;
-                case STRIP_PREFIX -> str.startsWith((String) param) ? str.substring(((String) param).length()) : str;
-                case STRIP_SUFFIX -> str.endsWith((String) param) ? str.substring(0, str.length() - ((String) param).length()) : str;
-                case REPLACE -> replace(str, asMap(param));
-                case SUBSTRING -> substring(str, asMap(param));
-                default -> applyNonString(value, type, param, customResolver, str, outputFormat);
-            };
-        }
-
-        return applyNonString(value, type, param, customResolver, value, outputFormat);
-    }
-
-    private static Object applyNonString(
-            Object value,
-            TransformType type,
-            Object param,
-            Function<String, Function<Object, Object>> customResolver,
-            Object strValue,
-            String outputFormat
-    ) {
+        String text = value instanceof String s ? s : null;
+        Number number = value instanceof Number n ? n : null;
         return switch (type) {
-            // COMMON
-            case DEFAULT -> defaultValue(value, param);
-            case CONSTANT -> param;
-            case CUSTOM -> custom(value, (String) param, customResolver);
-            // STRING (array-level)
-            case JOIN -> joinList(value, param);
+            // STRING
+            case LOWER_CASE -> text == null ? value : text.toLowerCase(Locale.ROOT);
+            case UPPER_CASE -> text == null ? value : text.toUpperCase(Locale.ROOT);
+            case TRIM -> text == null ? value : Values.trim(text);
+            case PREFIX -> text == null ? value : param + text;
+            case SUFFIX -> text == null ? value : text + param;
+            case STRIP_PREFIX -> text != null && text.startsWith((String) param)
+                    ? text.substring(((String) param).length()) : value;
+            case STRIP_SUFFIX -> text != null && text.endsWith((String) param)
+                    ? text.substring(0, text.length() - ((String) param).length()) : value;
+            case REPLACE -> text == null ? value : replace(text, (Map<?, ?>) param);
+            case SUBSTRING -> text == null ? value : substring(text, (Map<?, ?>) param);
+            case JOIN -> join(value, (String) param);
+            // NUMBER
+            case MULTIPLY -> number == null ? value : finite(number.doubleValue() * ((Number) param).doubleValue(), value);
+            case DIVIDE -> number == null ? value : finite(number.doubleValue() / ((Number) param).doubleValue(), value);
+            case ABS -> number == null ? value : finite(Math.abs(number.doubleValue()), value);
+            case ROUND -> number == null ? value : finite(round(number.doubleValue()), value);
+            case ROUND_TO -> {
+                double factor = Math.pow(10, ((Number) param).doubleValue());
+                yield number == null ? value : finite(round(number.doubleValue() * factor) / factor, value);
+            }
             // COERCION
-            case TO_STRING -> strValue == null ? value : String.valueOf(strValue);
+            case TO_STRING -> toText(value);
             case TO_NUMBER -> toNumber(value);
             case TO_BOOLEAN -> toBoolean(value);
             // TEMPORAL
-            case FORMAT_DATE -> formatDate(value, param, outputFormat);
-            // NUMBER
-            case ABS -> value instanceof Number n ? Math.abs(n.doubleValue()) : value;
-            case ROUND -> value instanceof Number n ? (double) Math.round(n.doubleValue()) : value;
-            case ROUND_TO -> value instanceof Number n ? roundTo(n.doubleValue(), asInt(param, 0)) : value;
-            case MULTIPLY -> value instanceof Number n ? n.doubleValue() * asDouble(param, 1) : value;
-            case DIVIDE -> value instanceof Number n && asDouble(param, 1) != 0 ? n.doubleValue() / asDouble(param, 1) : value;
-            // STRING transforms are no-ops on non-String values
-            case LOWER_CASE, UPPER_CASE, TRIM, PREFIX, SUFFIX, STRIP_PREFIX, STRIP_SUFFIX, REPLACE, SUBSTRING -> value;
+            case FORMAT_DATE -> formatDate(value, (String) param, outputFormat);
+            // COMMON
+            case DEFAULT -> value == null || (text != null && Values.isBlank(text)) ? param : value;
+            case CONSTANT -> param;
+            case CUSTOM -> custom(value, (String) param, customResolver);
         };
+    }
+
+    /** The result of a calculation, or the value as it came when there is no such number. */
+    private static Object finite(double result, Object value) {
+        return Double.isFinite(result) ? (Object) result : value;
+    }
+
+    /** The nearest whole number, a half upwards. {@link Math#round} stops at the largest {@code long}. */
+    private static double round(double value) {
+        double below = Math.floor(value);
+        return value - below >= 0.5 ? below + 1 : below;
     }
 
     /**
      * Joins an array value (the multi-field mapping input) into a string
-     * separated by the parameter; null entries are skipped. Non-array values
-     * pass through unchanged.
+     * separated by the parameter; null entries are skipped. Non-array values, and
+     * a list that holds a list or an object, pass through unchanged.
      */
-    private static Object joinList(Object value, Object param) {
-        if (!(value instanceof List<?> list)) {
+    private static Object join(Object value, String separator) {
+        List<?> items = Values.asList(value);
+        if (items == null || items.stream().anyMatch(item -> Values.asList(item) != null || Records.isRecord(item))) {
             return value;
         }
-        String separator = param == null ? "" : String.valueOf(param);
-        StringBuilder joined = new StringBuilder();
-        for (Object item : list) {
-            if (item == null) {
-                continue;
-            }
-            if (joined.length() > 0) {
-                joined.append(separator);
-            }
-            joined.append(item);
-        }
-        return joined.toString();
+        return items.stream().filter(Objects::nonNull).map(DrefMapper::toText).map(String::valueOf)
+                .collect(Collectors.joining(separator));
     }
 
-    private static String replace(String value, Map<String, Object> param) {
-        String pattern = asString(param.get("pattern"), "");
-        String replacement = asString(param.get("replacement"), "");
-        if (pattern.isEmpty()) return value;
-        return value.replaceAll(Pattern.quote(pattern), replacement);
+    private static String replace(String value, Map<?, ?> param) {
+        Object replacement = param.get("replacement");
+        return value.replace((String) param.get("pattern"), replacement == null ? "" : (String) replacement);
     }
 
-    private static String substring(String value, Map<String, Object> param) {
-        int start = asInt(param.get("start"), 0);
-        int end = asInt(param.get("end"), -1);
-        if (start < 0 || start > value.length()) return value;
-        return end >= 0 ? value.substring(start, Math.min(end, value.length())) : value.substring(start);
+    private static String substring(String value, Map<?, ?> param) {
+        int start = position(param.get("start"), 0, value.length());
+        int end = position(param.get("end"), value.length(), value.length());
+        return end <= start ? "" : value.substring(start, end);
+    }
+
+    private static int position(Object given, int fallback, int length) {
+        return given == null ? fallback : Math.min(Values.toInt((Number) given), length);
+    }
+
+    private static Object toText(Object value) {
+        if (value instanceof Number number) return Values.plain(number);
+        return value == null || Values.asList(value) != null || Records.isRecord(value) ? value : String.valueOf(value);
+    }
+
+    /** A decimal number written as text, such as {@code 12}, {@code -3.5} or {@code 1e3}. */
+    private static final Pattern DECIMAL = Pattern.compile("[+-]?(\\d++(\\.\\d*+)?|\\.\\d++)([eE][+-]?\\d++)?");
+
+    /** The number in a text, blanks around it left out, or {@code null} when it holds none, or none a double can hold. */
+    private static Double decimal(String text) {
+        String trimmed = Values.trim(text);
+        if (!DECIMAL.matcher(trimmed).matches()) return null;
+        double number = Double.parseDouble(trimmed);
+        return Double.isFinite(number) ? number : null;
     }
 
     private static Object toNumber(Object value) {
-        if (value instanceof Number) return value;
-        if (value instanceof String s) {
-            try {
-                return Double.parseDouble(s.trim());
-            } catch (NumberFormatException ignored) {
-                return value;
-            }
-        }
         if (value instanceof Boolean b) return b ? 1 : 0;
-        return value;
+        Double number = value instanceof String text ? decimal(text) : null;
+        return number == null ? value : number;
     }
 
     private static Object toBoolean(Object value) {
-        if (value instanceof Boolean) return value;
         if (value instanceof Number n) return n.doubleValue() != 0;
-        if (value instanceof String s) {
-            String t = s.trim().toLowerCase();
-            if (t.equals("true") || t.equals("1") || t.equals("yes")) return true;
-            if (t.equals("false") || t.equals("0") || t.equals("no")) return false;
-        }
-        return value;
-    }
-
-    private static Object defaultValue(Object value, Object param) {
-        if (value == null || (value instanceof String s && s.isBlank())) return param;
-        return value;
+        if (!(value instanceof String text)) return value;
+        return switch (Values.trim(text).toLowerCase(Locale.ROOT)) {
+            case "true", "1", "yes" -> true;
+            case "false", "0", "no" -> false;
+            default -> value;
+        };
     }
 
     private static Object custom(Object value, String reference, Function<String, Function<Object, Object>> resolver) {
@@ -290,36 +295,34 @@ public class DrefMapper {
         return fn.apply(value);
     }
 
-    private static Object formatDate(Object value, Object param, String outputFormat) {
-        String source = asString(param, "").trim();
-        boolean unix = source.equalsIgnoreCase("unix");
+    /** The source format of {@code formatDate} for a number of seconds or milliseconds since 1970. */
+    private static final String UNIX = "unix";
 
-        if (value instanceof Number n) {
-            return epochToFormat(n.longValue(), outputFormat);
-        }
+    private static Object formatDate(Object value, String source, String outputFormat) {
+        if (value instanceof Number number) return fromUnix(number.doubleValue(), value, outputFormat);
+        if (!(value instanceof String text)) return value;
+        boolean unix = source.equals(UNIX);
+        boolean blank = Values.isBlank(source);
+        Double number = unix || blank ? decimal(text) : null;
+        if (number != null) return fromUnix(number, value, outputFormat);
+        LocalDateTime read = unix ? null : TokenPattern.read(blank ? Formats.ISO.dateTime() : source, Values.trim(text));
+        return read == null ? value : written(read.toEpochSecond(ZoneOffset.UTC), outputFormat);
+    }
 
-        if (value instanceof String s) {
-            if (unix || source.isBlank()) {
-                try {
-                    return epochToFormat((long) Double.parseDouble(s.trim()), outputFormat);
-                } catch (NumberFormatException ignored) {
-                    // fall through to string pattern parsing
-                }
-            }
-            String fromPattern = source.isBlank() ? Formats.ISO.dateTime() : source;
-            try {
-                // Read as the pattern is: a fraction of a second on the ISO form is read and,
-                // the result being written to the second, dropped.
-                TemporalAccessor read = dev.regl.TemporalFormats.parse(fromPattern, s.trim());
-                long epoch = read.isSupported(ChronoField.SECOND_OF_DAY)
-                        ? LocalDateTime.from(read).toEpochSecond(ZoneOffset.UTC)
-                        : LocalDate.from(read).atStartOfDay(ZoneOffset.UTC).toEpochSecond();
-                return epochToFormat(epoch, outputFormat);
-            } catch (Exception ignored) {
-                return value;
-            }
-        }
-        return value;
+    /** The first second of the year 0000 and the last one of 9999: a pattern writes the year with four digits. */
+    private static final long FIRST_SECOND = -62_167_219_200L;
+    private static final long LAST_SECOND = 253_402_300_799L;
+
+    /**
+     * Reads a number as seconds since 1970, or as milliseconds when it is beyond 10,000,000,000. A time of
+     * another year than 0000 to 9999 has no text, which leaves the value as it came; an epoch output holds it.
+     */
+    private static Object fromUnix(double number, Object value, String outputFormat) {
+        double seconds = Math.floor(Math.abs(number) > 10_000_000_000.0 ? number / 1000 : number);
+        if (seconds >= FIRST_SECOND && seconds <= LAST_SECOND) return written((long) seconds, outputFormat);
+        if (!Formats.isEpochNamed(outputFormat)) return value;
+        double result = Formats.isEpochMillisNamed(outputFormat) ? seconds * 1000 : seconds;
+        return Math.abs(result) < Long.MAX_VALUE ? (Object) (long) result : finite(result, value);
     }
 
     /**
@@ -327,38 +330,10 @@ public class DrefMapper {
      * {@code epochMillis} outputs are whole numbers (Unix seconds / milliseconds);
      * any other format renders an ISO or dref-token pattern string.
      */
-    private static Object epochToFormat(long raw, String outputFormat) {
-        long epoch = Math.abs(raw) > 10_000_000_000L ? raw / 1000L : raw; // normalize milliseconds to seconds
+    private static Object written(long seconds, String outputFormat) {
         if (Formats.isEpochNamed(outputFormat)) {
-            long value = Formats.isEpochMillisNamed(outputFormat) ? epoch * 1000L : epoch;
-            return value;
+            return Formats.isEpochMillisNamed(outputFormat) ? seconds * 1000L : seconds;
         }
-        if (Formats.ISO_8601.equalsIgnoreCase(outputFormat)) {
-            outputFormat = Formats.ISO.dateTime(); // no field-type context here
-        }
-        DateTimeFormatter toFormat = DateTimeFormatter.ofPattern(Formats.drefToJavaPattern(outputFormat));
-        return Instant.ofEpochSecond(epoch).atZone(ZoneOffset.UTC).format(toFormat);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> asMap(Object value) {
-        return value instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
-    }
-
-    private static String asString(Object value, String fallback) {
-        return value instanceof String s ? s : fallback;
-    }
-
-    private static int asInt(Object value, int fallback) {
-        return value instanceof Number n ? n.intValue() : fallback;
-    }
-
-    private static double asDouble(Object value, double fallback) {
-        return value instanceof Number n ? n.doubleValue() : fallback;
-    }
-
-    private static double roundTo(double value, int decimals) {
-        double factor = Math.pow(10, decimals);
-        return Math.round(value * factor) / factor;
+        return TokenPattern.write(outputFormat, LocalDateTime.ofEpochSecond(seconds, 0, ZoneOffset.UTC));
     }
 }

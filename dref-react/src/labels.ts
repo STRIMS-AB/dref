@@ -72,6 +72,7 @@ export interface ComposerLabels {
   propertiesCount: string;
   // Domain panel
   domainName: string;
+  domainNameHint: string;
   version: string;
   description: string;
   formats: string;
@@ -85,9 +86,12 @@ export interface ComposerLabels {
   samples: string;
   samplesHint: string;
   fieldTypeName: string;
+  fieldTypeNameHint: string;
   addFieldType: string;
   baseType: string;
+  builtinTypes: string;
   modelReferences: string;
+  embeddedValues: string;
   /** The group of the host's own types (`extraTypes`) where a type is chosen. */
   extraTypes: string;
   modelReferenceHint: string;
@@ -109,6 +113,8 @@ export interface ComposerLabels {
   authorityInternal: string;
   authorityExternal: string;
   authorityProperty: string;
+  /** What a property says about `authority` and `ephemeral` when it leaves them to its model. */
+  asModel: string;
   typeString: string;
   typeNumber: string;
   typeInteger: string;
@@ -117,7 +123,9 @@ export interface ComposerLabels {
   typeDateTime: string;
   typeTime: string;
   typeFieldType: string;
+  typeList: string;
   typeReference: string;
+  typeEmbeddedValue: string;
   /**
    * What a rule asks, by its code (`rule.minLength`), with `{value}` for its parameter.
    * Optional: a rule without one reads as regl's catalogue says it, in English.
@@ -134,6 +142,10 @@ export interface ComposerLabels {
   display: string;
   displayHint: string;
   deprecated: string;
+  ephemeral: string;
+  ephemeralHint: string;
+  /** Why a value model, and a field of one, offers neither `authority` nor `ephemeral`. */
+  valueHint: string;
   searchable: string;
   searchableDefault: string;
   yes: string;
@@ -171,10 +183,15 @@ export interface ComposerLabels {
   rules: string;
   addRule: string;
   noRules: string;
-  
   fieldRefHint: string;
   warnSeverity: string;
   warnSeverityHint: string;
+  warnOnly: string;
+  paramNumber: string;
+  paramInteger: string;
+  paramRange: string;
+  paramList: string;
+  paramValue: string;
   // Mappings
   mappings: string;
   mappingsHint: string;
@@ -280,6 +297,7 @@ export const DEFAULT_LABELS: ComposerLabels = {
   modelsCount: '{n} models',
   propertiesCount: '{n} props',
   domainName: 'Domain name',
+  domainNameHint: 'e.g. Billing',
   version: 'Version',
   description: 'Description',
   formats: 'Default formats',
@@ -293,9 +311,12 @@ export const DEFAULT_LABELS: ComposerLabels = {
   samples: 'Start from a sample',
   samplesHint: 'A small, whole domain to change into yours.',
   fieldTypeName: 'Type name',
+  fieldTypeNameHint: 'identifier, not a builtin',
   addFieldType: 'New field type',
   baseType: 'Base type',
+  builtinTypes: 'Builtin',
   modelReferences: 'Model references',
+  embeddedValues: 'Embedded values',
   extraTypes: 'More types',
   modelReferenceHint: 'Links this property to another model’s key — a cross-model relationship.',
   scope: 'Scope',
@@ -313,7 +334,8 @@ export const DEFAULT_LABELS: ComposerLabels = {
   authorityClient: 'Created or supplied directly by users or client applications.',
   authorityInternal: 'Generated and managed by the backend itself.',
   authorityExternal: 'Ingested or synced from another platform (a payment provider, an ERP, a CRM).',
-  authorityProperty: 'Who may set this value. Empty: the model\'s authority.',
+  authorityProperty: 'Who may set this value.',
+  asModel: 'As the model says',
   typeString: 'Text.',
   typeNumber: 'A number, with or without decimals.',
   typeInteger: 'A whole number.',
@@ -322,14 +344,19 @@ export const DEFAULT_LABELS: ComposerLabels = {
   typeDateTime: 'A moment in time, written as {format}.',
   typeTime: 'A time of day, written as {format}.',
   typeFieldType: 'A field type of this domain: {base}, {rules}.',
+  typeList: '{type} list',
   typeReference: 'A reference: the key of {name}, with its type and rules.',
+  typeEmbeddedValue: 'A value: {name} itself, with its properties.',
   ttl: 'TTL',
   ttlHint: 'Retention, integer + unit (s m h d M y), e.g. 30d',
   count: 'Instance count',
   countHint: 'Inclusive range; max 1 (or no key) = configuration model.',
   display: 'Display',
-  displayHint: 'Label property or template, e.g. {firstName} {lastName}',
+  displayHint: 'Label property or template, e.g. {name}, {address.city}',
   deprecated: 'Deprecated',
+  ephemeral: 'Ephemeral',
+  ephemeralHint: 'Never stored: in memory or on the wire only.',
+  valueHint: 'The property that holds this value says who may set it and whether it is stored.',
   searchable: 'Searchable',
   searchableDefault: 'Default',
   yes: 'Yes',
@@ -367,7 +394,13 @@ export const DEFAULT_LABELS: ComposerLabels = {
   noRules: 'No rules',
   warnSeverity: 'warn',
   warnSeverityHint: 'Report failures as warnings instead of blocking errors',
+  warnOnly: 'warn only',
   fieldRefHint: 'Use $otherProperty to compare with a sibling property',
+  paramNumber: 'e.g. 0',
+  paramInteger: 'e.g. 3',
+  paramRange: 'min..max, e.g. 1..10',
+  paramList: 'a, b, c',
+  paramValue: 'value',
   mappings: 'Incoming mappings',
   mappingsHint: 'How payloads from other systems map onto this model.',
   mappingsTab: 'Mappings',
@@ -400,7 +433,7 @@ export const DEFAULT_LABELS: ComposerLabels = {
   jsonPlaceholder: 'Paste a DRef domain document here…',
   apply: 'Apply',
   applied: 'Applied',
-  parseError: 'Invalid JSON: {name}',
+  parseError: 'Cannot read this: {name}',
   notADomain: 'This JSON is not a domain document (expected an object with a "name" and "models").',
   newDomain: 'New domain',
 };
@@ -416,8 +449,9 @@ const localeRegistry: Record<string, ComposerLabels> = {
 
 let currentLocale = 'en';
 
-export function registerLocale(code: string, labels: ComposerLabels): void {
-  localeRegistry[code] = labels;
+/** The labels of a language, for the composer's `locale`. One that is left out reads in English. */
+export function registerLocale(code: string, labels: Partial<ComposerLabels>): void {
+  localeRegistry[code] = { ...DEFAULT_LABELS, ...labels } as ComposerLabels;
 }
 
 export function setLocale(code: string): boolean {

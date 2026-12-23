@@ -11,6 +11,7 @@ import {
   removeScope,
   addModel,
   updateModel,
+  renameModel,
   removeModel,
   addProperty,
   updateProperty,
@@ -24,6 +25,7 @@ import {
   updateMappingField,
   removeMappingField,
   updateMapping,
+  mappingTargets,
   setFormats,
   setFieldType,
   removeFieldType,
@@ -108,6 +110,17 @@ test('composer: renameScope re-points models; removeScope detaches them', () => 
   d = removeScope(d, 0);
   assert.equal(d.scopes.length, 0);
   assert.equal(d.models[0].scope, undefined, 'detached model must lose its scope reference');
+});
+
+test('composer: a scope without a name holds no model, so naming it moves none into it', () => {
+  const doc = {
+    name: 'D',
+    scopes: [{ description: 'Still to be named' }],
+    models: [{ name: 'M', properties: [{ name: 'id', type: 'String', key: true }] }],
+  };
+  const d = renameScope(fromDocument(doc), 0, 'core');
+  assert.equal(d.scopes[0].name, 'core');
+  assert.equal(d.models[0].scope, undefined);
 });
 
 test('composer: property CRUD including move/remove', () => {
@@ -213,4 +226,89 @@ test('composer: fromDocument round-trips a valid domain near-losslessly', () => 
     JSON.stringify({ name: doc.name, models: doc.models[0].properties }),
     'model properties must survive the round-trip'
   );
+});
+
+test('composer: renaming a model re-points what refers to it and what holds its value', () => {
+  const doc = {
+    name: 'Shop',
+    models: [
+      { name: 'Address', properties: [{ name: 'city', type: 'String', rules: [{ type: 'immutable' }] }] },
+      { name: 'Customer', properties: [{ name: 'id', type: 'String', key: true }, { name: 'address', type: '@Address' }, { name: 'parent', type: '#Customer' }] },
+      { name: 'Order', properties: [{ name: 'id', type: 'String', key: true }, { name: 'customer', type: '#Customer' }, { name: 'stops', type: '@Address', list: true }] },
+    ],
+  };
+  const types = (d) => d.models.map((m) => m.properties.map((p) => p.type));
+  let draft = renameModel(fromDocument(doc), 0, 'Place');
+  draft = renameModel(draft, 1, 'Buyer');
+  assert.deepEqual(draft.models.map((m) => m.name), ['Place', 'Buyer', 'Order']);
+  assert.deepEqual(types(draft), [['String'], ['String', '@Place', '#Buyer'], ['String', '#Buyer', '@Place']]);
+  assert.deepEqual(validateDraft(draft).errors, []);
+
+  const twins = { name: 'D', models: [doc.models[0], doc.models[0], doc.models[1]] };
+  assert.deepEqual(types(renameModel(fromDocument(twins), 1, 'Place'))[2], ['String', '@Address', '#Customer'], 'the first of two is the one that is meant');
+  assert.deepEqual(types(renameModel(fromDocument(twins), 0, 'Place'))[2], ['String', '@Place', '#Customer']);
+});
+
+test('composer: ephemeral and extensions round-trip on the domain, a model and a property', () => {
+  const doc = {
+    name: 'Deliveries',
+    extensions: { 'acme.storage': { database: 'deliveries' } },
+    models: [
+      { name: 'Delivery', extensions: { 'acme.storage': { table: 'deliveries' } }, properties: [
+        { name: 'id', type: 'String', key: true },
+        { name: 'position', type: 'String', ephemeral: true, extensions: { 'acme.map': { layer: 'drivers' } } },
+        { name: 'note', type: 'String', ephemeral: false },
+      ] },
+      { name: 'Report', ephemeral: true, properties: [{ name: 'id', type: 'String', key: true }] },
+      { name: 'Place', ephemeral: false, properties: [{ name: 'city', type: 'String', rules: [{ type: 'immutable' }] }] },
+    ],
+  };
+  const draft = fromDocument(doc);
+  assert.deepEqual(toDocument(draft), doc, 'false is said, and is not the same as nothing');
+
+  draft.extensions['acme.storage'].database = 'other';
+  draft.models[0].properties[1].extensions['acme.map'].layer = 'other';
+  assert.equal(doc.extensions['acme.storage'].database, 'deliveries', 'the draft is a copy');
+  assert.equal(doc.models[0].properties[1].extensions['acme.map'].layer, 'drivers');
+
+  const wrong = { name: 'D', extensions: 'text', models: [{ name: 'M', extensions: [], properties: [{ name: 'id', type: 'String', key: true, extensions: 5 }] }] };
+  assert.deepEqual(toDocument(fromDocument(wrong)), wrong, 'what is wrong stays for the validator to say');
+  assert.deepEqual(toDocument(fromDocument({ name: 'D', extensions: {} })), { name: 'D' });
+  assert.deepEqual(toDocument(fromDocument({ name: 'D', extensions: null })), { name: 'D' });
+});
+
+test('composer: mappingTargets offers the properties and what is inside the values', () => {
+  const im = [{ type: 'immutable' }];
+  const domain = {
+    name: 'Shop',
+    models: [
+      { name: 'Position', properties: [{ name: 'lat', type: 'Number', rules: im }, { name: 'lon', type: 'Number', rules: im }] },
+      { name: 'Address', properties: [{ name: 'city', type: 'String', rules: im }, { name: 'position', type: '@Position', rules: im }] },
+      { name: 'Customer', properties: [
+        { name: 'id', type: 'String', key: true },
+        { name: 'address', type: '@Address' },
+        { name: 'deliveries', type: '@Address', list: true },
+        { name: 'parent', type: '#Customer' },
+        { name: 'nowhere', type: '@Ghost' },
+      ] },
+    ],
+  };
+  const targets = mappingTargets(fromDocument(domain), 2);
+  assert.deepEqual(targets, ['id', 'address', 'address.city', 'address.position', 'address.position.lat', 'address.position.lon', 'deliveries', 'parent', 'nowhere']);
+  const mapped = { ...domain.models[2], properties: domain.models[2].properties.slice(0, 4), mapsFrom: [{ name: 'Row', fields: targets.slice(0, 8).map((to, i) => ({ from: `f${i}`, to })) }] };
+  assert.deepEqual(validateDomain({ ...domain, models: [...domain.models.slice(0, 2), mapped] }).errors, [], 'the validator takes each of them');
+
+  let loop = addModel(createDraft({ name: 'D' }), { name: 'A' });
+  loop = addProperty(loop, 0, { name: 'a', type: '@A' });
+  loop = addProperty(loop, 0, { name: '', type: 'String' });
+  loop = addProperty(loop, 0, { name: 'a', type: 'String' });
+  assert.deepEqual(mappingTargets(loop, 0), ['a'], 'a value that holds itself is not entered, and a name is there once');
+  assert.deepEqual(mappingTargets(loop, 7), []);
+
+  let wide = createDraft({ name: 'D' });
+  for (let i = 0; i < 30; i++) {
+    wide = addModel(wide, { name: `V${i}` });
+    for (const name of ['left', 'right']) wide = addProperty(wide, i, { name, type: i < 29 ? `@V${i + 1}` : 'String' });
+  }
+  assert.equal(mappingTargets(wide, 0).length, 1000, 'and there is an end to them');
 });

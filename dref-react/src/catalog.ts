@@ -32,7 +32,7 @@ export const STRING_OPTIONS: RuleOption[] = [
   { type: 'startsWith', param: 'string', ref: true },
   { type: 'endsWith', param: 'string', ref: true },
   { type: 'contains', param: 'string', ref: true },
-  { type: 'text', param: 'string' },
+  { type: 'text' },
   { type: 'enum', param: 'string-list' },
   { type: 'immutable' },
 ];
@@ -67,6 +67,11 @@ export const TEMPORAL_OPTIONS: RuleOption[] = [
 export const LIST_OPTIONS: RuleOption[] = [
   { type: 'range', param: 'range' },
   { type: 'unique' },
+  { type: 'immutable' },
+];
+
+/** A property that holds one value: what the value must be like is said by the rules inside its model. */
+export const EMBEDDED_VALUE_OPTIONS: RuleOption[] = [
   { type: 'immutable' },
 ];
 
@@ -107,6 +112,7 @@ export const TTL_UNITS: { unit: string; label: string }[] = [
 /** Base rule choices for a (builtin) property type, computed with its list flag. */
 export function optionsFor(type: string, list: boolean): RuleOption[] {
   if (list) return LIST_OPTIONS;
+  if (type.startsWith('@')) return EMBEDDED_VALUE_OPTIONS;
   if (type === 'Number' || type === 'Integer') return NUMBER_OPTIONS;
   if (type === 'Boolean') return BOOLEAN_OPTIONS;
   if (type === 'Date' || type === 'DateTime' || type === 'Time') return TEMPORAL_OPTIONS;

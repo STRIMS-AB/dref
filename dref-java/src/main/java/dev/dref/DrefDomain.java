@@ -2,7 +2,6 @@ package dev.dref;
 
 import dev.regl.Rule;
 import dev.regl.RuleType;
-import dev.regl.ParameterType;
 import dev.regl.Range;
 import dev.regl.ValidationResult;
 
@@ -11,7 +10,9 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * In-memory representation of a DRef Domain Document: the domain configuration
@@ -25,6 +26,10 @@ import java.util.Set;
  * with {@link #builder(String)}. The domain supports updates after construction:
  * scopes and models can be added or removed, and the configuration changed.
  *
+ * <p>A property that holds an embedded value ({@code @Address}) finds the value's model
+ * here, at the moment it is needed: {@link #model(String)} gives a model that is checked
+ * with the definitions this domain has then, also after one of them was replaced.
+ *
  * <p>The domain provides the {@code defaults.formats} used to validate
  * {@code Date}/{@code DateTime}/{@code Time} values across its models.
  */
@@ -34,20 +39,27 @@ public class DrefDomain {
     private String version;
     private String description;
     private DomainDefaults defaults;
+    private Map<String, Object> extensions = Map.of();
 
     /** Mutable — {@link #addScope}/{@link #removeScope}/{@link #scope(String)}. */
-    private final List<DomainScope> scopes = new ArrayList<>();
-    /** Mutable — {@link #addModel}/{@link #removeModel}/{@link #model(String)}. */
-    private final List<DomainModel> models = new ArrayList<>();
+    private final List<DomainScope> scopes = new CopyOnWriteArrayList<>();
+    /** Mutable — {@link #addModel}/{@link #removeModel}/{@link #model(String)}: a record may be checked meanwhile. */
+    private final List<DomainModel> models = new CopyOnWriteArrayList<>();
 
     public DrefDomain(String name, String version, String description, DomainDefaults defaults,
                       List<DomainScope> scopes, List<DomainModel> models) {
+        this(name, version, description, defaults, scopes, models, Map.of());
+    }
+
+    public DrefDomain(String name, String version, String description, DomainDefaults defaults,
+                      List<DomainScope> scopes, List<DomainModel> models, Map<String, Object> extensions) {
         this.name = name;
         this.version = version;
         this.description = description;
         this.defaults = defaults;
+        this.extensions = Extensions.copyOf(extensions);
         if (scopes != null) this.scopes.addAll(scopes);
-        if (models != null) this.models.addAll(models);
+        if (models != null) models.forEach(model -> this.models.add(lookingHere(model)));
     }
 
     public static Builder builder(String name) {
@@ -59,38 +71,41 @@ public class DrefDomain {
      * by any JSON library; every element is expected as {@code Map}/{@code List}/
      * {@code String}/{@code Number}/{@code Boolean}. Structure mirrors the JSON
      * Schema at {@code dref-spec/domain.schema.json}.
+     *
+     * @throws IllegalArgumentException if these objects cannot hold the document: something in it has the
+     *         wrong shape, such as a text where a list belongs, or is one of the errors that
+     *         the specification marks with † (§5.6). The message says what and where.
      */
     public static DrefDomain from(Map<String, Object> map) {
         if (map == null) {
             throw new IllegalArgumentException("Domain document map cannot be null.");
         }
-        String name = str(map, "name");
+        Part document = Part.of(map, "");
+        String name = document.text("name");
         if (name == null) {
             throw new IllegalArgumentException("Domain document requires a 'name'.");
         }
-        String version = str(map, "version");
-        String description = str(map, "description");
-        DrefDomain domain = new DrefDomain(name, version, description, null, null, null);
-        domain.defaults = parseDefaults(mapOf(map.get("defaults")));
+        DrefDomain domain = new DrefDomain(name, document.text("version"), document.text("description"),
+                null, null, null, extensionsOf(document));
+        domain.defaults = parseDefaults(document.part("defaults"));
 
-        for (Object rawScope : list(map.get("scopes"))) {
-            Map<String, Object> scope = mapOf(rawScope);
-            String scopeName = str(scope, "name");
+        for (Part scope : document.parts("scopes")) {
+            String scopeName = scope.text("name");
             if (scopeName == null) {
                 throw new IllegalArgumentException("Scope requires a 'name'.");
             }
-            domain.scopes.add(new DomainScope(scopeName, str(scope, "description")));
+            domain.scopes.add(new DomainScope(scopeName, scope.text("description")));
         }
 
         Map<String, DomainFieldType> fieldTypes = domain.fieldTypes();
-        Map<String, Map<String, Object>> rawModels = new LinkedHashMap<>();
-        for (Object rawModel : list(map.get("models"))) {
-            Map<String, Object> model = mapOf(rawModel);
-            String modelName = str(model, "name");
-            if (modelName != null) rawModels.putIfAbsent(modelName, model);
+        List<Part> models = document.parts("models");
+        Map<String, Part> modelsByName = new LinkedHashMap<>();
+        for (Part model : models) {
+            String modelName = model.text("name");
+            if (modelName != null) modelsByName.putIfAbsent(modelName, model);
         }
-        for (Object rawModel : list(map.get("models"))) {
-            domain.models.add(parseModel(mapOf(rawModel), fieldTypes, rawModels));
+        for (Part model : models) {
+            domain.addModel(parseModel(model, fieldTypes, modelsByName));
         }
         return domain;
     }
@@ -101,6 +116,7 @@ public class DrefDomain {
     public String version() { return version; }
     public String description() { return description; }
     public DomainDefaults defaults() { return defaults; }
+    public Map<String, Object> extensions() { return extensions; }
 
     /** The domain's default formats, falling back to ISO when not declared. */
     public Formats formats() {
@@ -122,9 +138,10 @@ public class DrefDomain {
         return null;
     }
 
+    /** The model of this name, or {@code null}: the first one when several have it. */
     public DomainModel model(String modelName) {
         for (DomainModel model : models) {
-            if (model.name().equals(modelName)) return model;
+            if (Objects.equals(model.name(), modelName)) return model;
         }
         return null;
     }
@@ -135,6 +152,10 @@ public class DrefDomain {
     public DrefDomain setVersion(String version) { this.version = version; return this; }
     public DrefDomain setDescription(String description) { this.description = description; return this; }
     public DrefDomain setDefaults(DomainDefaults defaults) { this.defaults = defaults; return this; }
+    public DrefDomain setExtensions(Map<String, Object> extensions) {
+        this.extensions = Extensions.copyOf(extensions);
+        return this;
+    }
 
     public DrefDomain addScope(DomainScope scope) {
         scopes.add(scope);
@@ -145,9 +166,17 @@ public class DrefDomain {
         return scopes.removeIf(s -> s.name().equals(scopeName));
     }
 
+    /** Adds a model. The models of the embedded values it holds are found in this domain from now on. */
     public DrefDomain addModel(DomainModel model) {
-        models.add(model);
+        models.add(lookingHere(model));
         return this;
+    }
+
+    private DomainModel lookingHere(DomainModel model) {
+        boolean holdsValues = model.properties().stream().anyMatch(Property::isEmbeddedValue);
+        return !holdsValues ? model : model.withProperties(model.properties().stream()
+                .map(p -> p.isEmbeddedValue() ? p.lookingUp(() -> model(p.embeddedModelName())) : p)
+                .toList());
     }
 
     public boolean removeModel(String modelName) {
@@ -165,37 +194,49 @@ public class DrefDomain {
 
     // ------------------------------------------------------------------ parsing
 
-    private static DomainDefaults parseDefaults(Map<String, Object> defaults) {
+    private static DomainDefaults parseDefaults(Part defaults) {
         if (defaults == null) return null;
-        Map<String, Object> formatsMap = mapOf(defaults.get("formats"));
-        Formats formats = new Formats(str(formatsMap, "date"), str(formatsMap, "time"), str(formatsMap, "dateTime"));
-        Map<String, Object> extra = new LinkedHashMap<>();
+        Part declared = defaults.part("formats");
+        Formats formats = declared == null ? new Formats(null, null, null)
+                : new Formats(declared.text("date"), declared.text("time"), declared.text("dateTime"));
+
         Map<String, RawFieldType> rawFields = new LinkedHashMap<>();
-        for (Map.Entry<String, Object> e : defaults.entrySet()) {
-            String key = e.getKey();
-            if (key.equals("formats")) continue;
-            if (key.equals("fields")) {
-                for (Map.Entry<String, Object> fieldEntry : mapOf(e.getValue()).entrySet()) {
-                    String name = fieldEntry.getKey();
-                    if (FieldType.fromLabelOrNull(name) != null) {
-                        throw new IllegalArgumentException(
-                                "Domain field type '" + name + "' shadows a builtin field type.");
-                    }
-                    Map<String, Object> decl = mapOf(fieldEntry.getValue());
-                    rawFields.put(name, new RawFieldType(
-                            str(decl, "type"),
-                            bool(decl != null ? decl.get("list") : null),
-                            parseRules(list(decl != null ? decl.get("rules") : null)),
-                            str(decl, "description"),
-                            boolObj(decl != null ? decl.get("searchable") : null),
-                            Sensitivity.fromString(str(decl, "sensitivity")),
-                            str(decl, "unit")));
-                }
-            } else {
-                extra.put(key, e.getValue());
+        Part fields = defaults.part("fields");
+        for (String name : fields == null ? Set.<String>of() : fields.held().keySet()) {
+            if (FieldType.fromLabelOrNull(name) != null) {
+                throw new IllegalArgumentException(
+                        "Domain field type '" + name + "' shadows a builtin field type.");
             }
+            if (!FIELD_TYPE_NAME.matcher(name).matches()) {
+                throw new IllegalArgumentException("Domain field type '" + name
+                        + "' must have a name of letters, digits and underscores that starts with a letter.");
+            }
+            Part field = fields.part(name);
+            String type = field == null ? null : field.text("type");
+            if (type == null) {
+                throw new IllegalArgumentException("Domain field type '" + name + "' requires a 'type'.");
+            }
+            rawFields.put(name, new RawFieldType(
+                    type,
+                    field.isTrue("list"),
+                    parseRules("defaults.fields." + name, field),
+                    field.text("description"),
+                    field.flag("searchable"),
+                    sensitivityOf(field),
+                    field.text("unit")));
         }
+
+        Map<String, Object> extra = new LinkedHashMap<>(defaults.held());
+        extra.keySet().removeAll(Set.of("formats", "fields"));
         return new DomainDefaults(formats, extra, resolveFieldTypes(rawFields));
+    }
+
+    private static Sensitivity sensitivityOf(Part part) {
+        return part.word("sensitivity", Sensitivity.values(), Sensitivity::getValue);
+    }
+
+    private static ModelAuthority authorityOf(Part part) {
+        return part.word("authority", ModelAuthority.values(), ModelAuthority::getValue);
     }
 
     /**
@@ -223,10 +264,6 @@ public class DrefDomain {
             throw new IllegalArgumentException("Domain field type cycle detected: " + String.join(" -> ", cycle));
         }
         RawFieldType decl = raw.get(name);
-        if (decl == null || decl.typeLabel() == null) {
-            throw new IllegalArgumentException("Unknown field type: '" + name
-                    + "' (declare it under defaults.fields or use a builtin type).");
-        }
         FieldType builtin = FieldType.fromLabelOrNull(decl.typeLabel());
         if (builtin != null) {
             stack.remove(name);
@@ -235,6 +272,10 @@ public class DrefDomain {
                     decl.description(), decl.searchable(), decl.sensitivity(), decl.unit());
             resolved.put(name, result);
             return result;
+        }
+        if (!raw.containsKey(decl.typeLabel())) {
+            throw new IllegalArgumentException("Unknown field type: '" + decl.typeLabel() + "' of 'defaults.fields." + name
+                    + "' (declare it under defaults.fields or use a builtin type).");
         }
         DomainFieldType base = resolveFieldType(decl.typeLabel(), raw, resolved, stack);
         stack.remove(name);
@@ -252,35 +293,38 @@ public class DrefDomain {
         return result;
     }
 
-    private static List<Rule> parseRules(List<?> rawRules) {
+    /** Reads the rules of {@code holder}, a property or a field type, which {@code where} names: {@code Order.total}. */
+    private static List<Rule> parseRules(String where, Part holder) {
         List<Rule> rules = new ArrayList<>();
-        for (Object rawRule : rawRules) {
-            rules.add(parseRule(mapOf(rawRule)));
+        for (Part rule : holder.parts("rules")) {
+            rules.add(parseRule(where, rule));
         }
         return rules;
     }
 
-    private static DomainModel parseModel(Map<String, Object> model, Map<String, DomainFieldType> fieldTypes,
-                                          Map<String, Map<String, Object>> models) {
-        String modelName = str(model, "name");
+    private static DomainModel parseModel(Part model, Map<String, DomainFieldType> fieldTypes, Map<String, Part> models) {
+        String modelName = model.text("name");
         if (modelName == null) {
             throw new IllegalArgumentException("Model requires a 'name'.");
         }
         DomainModel.Builder builder = DomainModel.builder(modelName)
-                .authority(ModelAuthority.fromString(str(model, "authority")))
-                .scope(str(model, "scope"))
-                .description(str(model, "description"))
-                .display(str(model, "display"))
-                .deprecated(bool(model.get("deprecated")));
-        String ttl = str(model, "ttl");
+                .authority(authorityOf(model))
+                .scope(model.text("scope"))
+                .description(model.text("description"))
+                .display(model.text("display"))
+                .deprecated(model.isTrue("deprecated"))
+                .ephemeral(model.flag("ephemeral"))
+                .extensions(extensionsOf(model));
+        String ttl = model.text("ttl");
         if (ttl != null) builder.ttl(ttl);
-        builder.count(parseRange(mapOf(model.get("count"))));
+        Part count = model.part("count");
+        if (count != null) builder.count(new Range(count.number("min"), count.number("max")));
 
-        for (Object rawMapping : list(model.get("mapsFrom"))) {
-            builder.map(parseMapping(mapOf(rawMapping)));
+        for (Part mapping : model.parts("mapsFrom")) {
+            builder.map(parseMapping(mapping));
         }
-        for (Object rawProperty : list(model.get("properties"))) {
-            builder.property(parseProperty(modelName, mapOf(rawProperty), fieldTypes, models));
+        for (Part property : model.parts("properties")) {
+            builder.property(parseProperty(modelName, property, fieldTypes, models));
         }
         return builder.build();
     }
@@ -288,10 +332,15 @@ public class DrefDomain {
     /** The prefix of a model reference type ({@code #Customer}): a foreign key to that model's key. */
     public static final String MODEL_REFERENCE_PREFIX = "#";
 
+    /** The prefix of an embedded value type ({@code @Address}): the instance of another model, held inside. */
+    public static final String EMBEDDED_VALUE_PREFIX = "@";
+
     /** The rule that marks a property as written once ({@code { "type": "immutable" }}). */
     public static final String IMMUTABLE_RULE = "immutable";
 
     private static final java.util.regex.Pattern MODEL_NAME = java.util.regex.Pattern.compile("[A-Z][a-zA-Z0-9_]*");
+
+    static final java.util.regex.Pattern FIELD_TYPE_NAME = java.util.regex.Pattern.compile("[a-zA-Z][a-zA-Z0-9_]*");
 
     /** What a model reference validates as: the referenced key's type and the rules that key follows. */
     private record ReferencedKey(FieldType type, List<Rule> rules) {
@@ -305,7 +354,7 @@ public class DrefDomain {
      * must be declared in the same document.
      */
     private static ReferencedKey referencedKey(String where, String typeLabel, Map<String, DomainFieldType> fieldTypes,
-                                               Map<String, Map<String, Object>> models) {
+                                               Map<String, Part> models) {
         String target = typeLabel.substring(MODEL_REFERENCE_PREFIX.length());
         if (!MODEL_NAME.matcher(target).matches()) {
             throw new IllegalArgumentException("Property '" + where + "' has an invalid model reference '" + typeLabel
@@ -324,26 +373,19 @@ public class DrefDomain {
      * (or, for a key that is itself a reference, those of the key it references), then its
      * own. {@code immutable} and a rule whose parameter names a sibling ({@code $field})
      * stay with the key: they say nothing about a value held by another model. Null when
-     * the key cannot be resolved (a reference cycle): the reference is then a
-     * {@code String} with no rules of the key.
+     * the key cannot be resolved (a reference cycle, or an embedded value, which is no key):
+     * the reference is then a {@code String} with no rules of the key.
      */
     private static ReferencedKey keyOf(String modelName, Map<String, DomainFieldType> fieldTypes,
-                                       Map<String, Map<String, Object>> models, Set<String> seen) {
+                                       Map<String, Part> models, Set<String> seen) {
         if (!seen.add(modelName)) return null;
-        Map<String, Object> model = models.get(modelName);
+        Part model = models.get(modelName);
         if (model == null) return null;
-        List<?> properties = list(model.get("properties"));
-        Map<String, Object> key = null;
-        for (Object raw : properties) {
-            Map<String, Object> p = mapOf(raw);
-            if (p != null && bool(p.get("key"))) {
-                key = p;
-                break;
-            }
-        }
-        if (key == null && !properties.isEmpty()) key = mapOf(properties.get(0));
-        String label = key != null ? str(key, "type") : null;
-        if (label == null) return null;
+        List<Part> properties = model.parts("properties");
+        if (properties.isEmpty()) return null;
+        Part key = properties.stream().filter(p -> p.isTrue("key")).findFirst().orElse(properties.get(0));
+        String label = key.text("type");
+        if (label == null || label.startsWith(EMBEDDED_VALUE_PREFIX)) return null;
 
         FieldType type = FieldType.fromLabelOrNull(label);
         List<Rule> rules = new ArrayList<>();
@@ -358,58 +400,67 @@ public class DrefDomain {
             type = macro.type();
             rules.addAll(macro.rules());
         }
-        rules.addAll(parseRules(list(key.get("rules"))));
-        rules.removeIf(rule -> IMMUTABLE_RULE.equals(rule.code()) || namesSibling(rule));
+        rules.addAll(parseRules(modelName + "." + key.text("name"), key));
+        rules.removeIf(rule -> IMMUTABLE_RULE.equals(rule.code()) || RuleParameters.sibling(rule.value()) != null);
         return new ReferencedKey(type, List.copyOf(rules));
     }
 
-    /** Whether a rule's parameter names a sibling property ({@code "$startDate"}). */
-    private static boolean namesSibling(Rule rule) {
-        return rule.value() instanceof String s && s.startsWith("$");
-    }
-
-    private static Property parseProperty(String modelName, Map<String, Object> property,
-                                          Map<String, DomainFieldType> fieldTypes,
-                                          Map<String, Map<String, Object>> models) {
-        String propertyName = str(property, "name");
-        String typeLabel = str(property, "type");
+    private static Property parseProperty(String modelName, Part property, Map<String, DomainFieldType> fieldTypes,
+                                          Map<String, Part> models) {
+        String propertyName = property.text("name");
+        String typeLabel = property.text("type");
         if (propertyName == null || typeLabel == null) {
             throw new IllegalArgumentException("Property requires a 'name' and a 'type'.");
         }
+        String where = modelName + "." + propertyName;
         DomainFieldType macro = null;
         ReferencedKey referenced = null;
         String referenceModelName = null;
+        String embeddedModelName = null;
         FieldType type = FieldType.fromLabelOrNull(typeLabel);
         if (type == null && typeLabel.startsWith(MODEL_REFERENCE_PREFIX)) {
-            referenced = referencedKey(modelName + "." + propertyName, typeLabel, fieldTypes, models);
+            referenced = referencedKey(where, typeLabel, fieldTypes, models);
             referenceModelName = typeLabel.substring(MODEL_REFERENCE_PREFIX.length());
             type = referenced.type();
+        } else if (type == null && typeLabel.startsWith(EMBEDDED_VALUE_PREFIX)) {
+            String target = typeLabel.substring(EMBEDDED_VALUE_PREFIX.length());
+            if (!MODEL_NAME.matcher(target).matches()) {
+                throw new IllegalArgumentException("Property '" + where + "' has an invalid embedded value '" + typeLabel
+                        + "' (expected '@ModelName' with an upper-case model name).");
+            }
+            if (!models.containsKey(target)) {
+                throw new IllegalArgumentException("Property '" + where + "' embeds unknown model '" + typeLabel
+                        + "' (declare the model in this domain).");
+            }
+            embeddedModelName = target;
+            type = FieldType.INFERRED;
         } else if (type == null) {
             macro = fieldTypes.get(typeLabel);
             if (macro == null) {
-                throw new IllegalArgumentException("Unknown field type: '" + typeLabel
+                throw new IllegalArgumentException("Unknown field type: '" + typeLabel + "' of '" + where
                         + "' (declare it under defaults.fields or use a builtin type).");
             }
             type = macro.type();
         }
-        Boolean propSearchable = boolObj(property.get("searchable"));
-        Sensitivity propSensitivity = Sensitivity.fromString(str(property, "sensitivity"));
-        String propUnit = str(property, "unit");
+        Boolean propSearchable = property.flag("searchable");
+        Sensitivity propSensitivity = sensitivityOf(property);
+        String propUnit = property.text("unit");
         Property.Builder builder = Property.builder(propertyName, type)
-                .required(bool(property.get("required")))
-                .key(bool(property.get("key")))
-                .list(bool(property.get("list")) || (macro != null && macro.list()))
-                .description(str(property, "description"))
+                .required(property.isTrue("required"))
+                .key(property.isTrue("key"))
+                .list(property.isTrue("list") || (macro != null && macro.list()))
+                .description(property.text("description"))
                 .referenceModelName(referenceModelName)
-                .relation(parseRelation(mapOf(property.get("relation"))))
+                .embeddedModelName(embeddedModelName)
+                .relation(parseRelation(property.part("relation")))
                 .searchable(propSearchable != null ? propSearchable : (macro != null ? macro.searchable() : null))
                 .sensitivity(propSensitivity != null ? propSensitivity : (macro != null ? macro.sensitivity() : null))
                 .unit(propUnit != null ? propUnit : (macro != null ? macro.unit() : null))
-                .deprecated(bool(property.get("deprecated")));
-        String authorityLabel = str(property, "authority");
-        if (authorityLabel != null) {
-            builder.authority(ModelAuthority.fromString(authorityLabel));
-        }
+                .deprecated(property.isTrue("deprecated"))
+                .ephemeral(property.flag("ephemeral"))
+                .extensions(extensionsOf(property));
+        ModelAuthority authority = authorityOf(property);
+        if (authority != null) builder.authority(authority);
         if (macro != null) {
             for (Rule rule : macro.rules()) {
                 addRule(builder, rule);
@@ -420,10 +471,10 @@ public class DrefDomain {
                 builder.addRule(rule);
             }
         }
-        for (Object rawRule : list(property.get("rules"))) {
-            addRule(builder, parseRule(mapOf(rawRule)));
+        for (Rule rule : parseRules(where, property)) {
+            addRule(builder, rule);
         }
-        if (bool(property.get("immutable"))) {
+        if (property.isTrue("immutable")) {
             builder.immutable(true);
         }
         return builder.build();
@@ -442,27 +493,28 @@ public class DrefDomain {
         }
     }
 
-    private static Rule parseRule(Map<String, Object> rule) {
-        String code = str(rule, "type");
+    private static Rule parseRule(String where, Part rule) {
+        String code = rule.text("type");
         if (code == null) {
-            throw new IllegalArgumentException("Rule requires a 'type'.");
+            throw new IllegalArgumentException("A rule of '" + where + "' requires a 'type'.");
         }
-        Object param = normalizeIntegralNumbers(rule.get("param"));
-        String description = str(rule, "description");
+        Object param = normalizeIntegralNumbers(rule.held().get("param"));
+        if ("$".equals(param)) {
+            throw new IllegalArgumentException("Rule '" + code + "' of '" + where
+                    + "' must name a property after its '$' ('$fieldName').");
+        }
+        String problem = RuleParameters.problem(code, param);
+        if (problem != null) {
+            throw new IllegalArgumentException("Rule '" + code + "' of '" + where + "' " + problem + ".");
+        }
+        String description = rule.text("description");
         // DRef states severity per rule, as regl does; regl's constructor still
         // takes the boolean, so `warn` (or legacy warnOnly: true) is what becomes warnOnly there.
-        Object severityValue = rule.get("severity");
-        if (severityValue != null && !"error".equals(severityValue) && !"warn".equals(severityValue)) {
-            throw new IllegalArgumentException("Rule severity must be 'error' or 'warn', got '"
-                    + severityValue + "'.");
-        }
-        boolean warnOnly = "warn".equals(severityValue)
-                || Boolean.TRUE.equals(rule.get("warnOnly"))
-                || "true".equalsIgnoreCase(String.valueOf(rule.get("warnOnly")));
+        boolean warnOnly = "warn".equals(rule.word("severity", new String[] {"error", "warn"}, word -> word))
+                || "true".equalsIgnoreCase(String.valueOf(rule.held().get("warnOnly")));
 
-        RuleType builtIn = RuleType.fromCodeOrNull(code);
-        if (builtIn != null && builtIn.parameterType() == ParameterType.OBJECT && !(param instanceof Range) && param != null) {
-            param = parseRange(mapOf(param));
+        if (RuleType.RANGE.code().equals(code)) {
+            param = RuleParameters.fitted(code, param);
         }
         return Rule.custom(code, param, description, warnOnly);
     }
@@ -504,95 +556,53 @@ public class DrefDomain {
      * supplies it to {@link DrefMapper} and {@link DrefValidator} separately.
      *
      * @throws IllegalArgumentException if {@code name} is absent, a field mapping has
-     *         no {@code from}, a multi-field {@code from} has no {@code to}, or a
-     *         transform type or parameter is not in the catalog.
+     *         no {@code from}, a multi-field {@code from} has no {@code to}, a
+     *         transform type or parameter is not in the catalog, or something has the wrong
+     *         shape, such as a text where a list belongs.
      */
     public static MappingDefinition parseMapping(Map<String, Object> mapping) {
-        String mappingName = str(mapping, "name");
+        return parseMapping(Part.of(mapping, ""));
+    }
+
+    private static MappingDefinition parseMapping(Part mapping) {
+        String mappingName = mapping.text("name");
         if (mappingName == null) {
             throw new IllegalArgumentException("Mapping definition requires a 'name'.");
         }
         MappingDefinition.Builder builder = MappingDefinition.builder(mappingName)
-                .provider(str(mapping, "provider"))
-                .version(str(mapping, "version"))
-                .description(str(mapping, "description"));
-        for (Object field : list(mapping.get("fields"))) {
-            if (field instanceof String s) {
-                builder.field(s);
-            } else {
-                Map<String, Object> fieldMap = mapOf(field);
-                Object rawFrom = fieldMap == null ? null : fieldMap.get("from");
-                if (rawFrom == null) {
-                    throw new IllegalArgumentException("Field mapping requires a 'from'.");
-                }
-                String to = str(fieldMap, "to");
-                List<Transform> transforms = new ArrayList<>();
-                for (Object step : list(fieldMap.get("transform"))) {
-                    if (step instanceof String stepName) {
-                        transforms.add(new Transform(TransformType.fromCode(stepName)));
-                    } else {
-                        Map<String, Object> stepMap = mapOf(step);
-                        TransformType type = TransformType.fromCode(str(stepMap, "type"));
-                        transforms.add(new Transform(type, stepMap.get("param")));
-                    }
-                }
-                if (rawFrom instanceof List<?> fromList) {
-                    String[] names = fromList.stream().map(String::valueOf).toArray(String[]::new);
-                    FieldMapping.Builder fieldBuilder = FieldMapping.multiFrom(names).to(to);
-                    for (Transform transform : transforms) {
-                        fieldBuilder.add(transform);
-                    }
-                    builder.field(fieldBuilder.build());
-                } else {
-                    builder.field(String.valueOf(rawFrom), to, transforms);
-                }
+                .provider(mapping.text("provider"))
+                .version(mapping.text("version"))
+                .description(mapping.text("description"));
+        for (Part field : mapping.partsOrTexts("fields", "from")) {
+            Object from = field.held().get("from");
+            if (from == null) {
+                throw new IllegalArgumentException("Field mapping requires a 'from'.");
             }
+            String to = field.text("to");
+            List<Transform> transforms = new ArrayList<>();
+            for (Part step : field.partsOrTexts("transform", "type")) {
+                transforms.add(new Transform(TransformType.fromCode(step.text("type")), step.held().get("param")));
+            }
+            builder.field(from instanceof List<?>
+                    ? new FieldMapping(null, field.texts("from"), to, transforms)
+                    : new FieldMapping(field.text("from"), to, transforms));
         }
         return builder.build();
     }
 
-    private static PropertyRelation parseRelation(Map<String, Object> map) {
-        if (map == null) return null;
+    private static PropertyRelation parseRelation(Part relation) {
+        if (relation == null) return null;
         return new PropertyRelation(
-                str(map, "as"),
-                str(map, "description"),
-                str(map, "inverse"),
-                str(map, "inverseDescription"));
+                relation.text("as"),
+                relation.text("description"),
+                relation.text("inverse"),
+                relation.text("inverseDescription"));
     }
 
-    private static Range parseRange(Map<String, Object> map) {
-        if (map == null) return null;
-        return new Range(intOf(map.get("min")), intOf(map.get("max")));
-    }
-
-    // ------------------------------------------------------------------ map helpers
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> mapOf(Object value) {
-        return value instanceof Map<?, ?> m ? (Map<String, Object>) m : null;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<Object> list(Object value) {
-        return value instanceof List<?> l ? (List<Object>) l : List.of();
-    }
-
-    private static String str(Map<String, Object> map, String key) {
-        if (map == null) return null;
-        Object value = map.get(key);
-        return value instanceof String s ? s : value != null ? String.valueOf(value) : null;
-    }
-
-    private static boolean bool(Object value) {
-        return Boolean.TRUE.equals(value);
-    }
-
-    private static Boolean boolObj(Object value) {
-        return value instanceof Boolean b ? b : null;
-    }
-
-    private static Integer intOf(Object value) {
-        return value instanceof Number n ? n.intValue() : null;
+    /** The {@code extensions} of the domain, a model or a property. */
+    private static Map<String, Object> extensionsOf(Part part) {
+        Part extensions = part.part("extensions");
+        return extensions == null ? null : extensions.held();
     }
 
     public static class Builder {
@@ -600,6 +610,7 @@ public class DrefDomain {
         private String version = null;
         private String description = null;
         private DomainDefaults defaults = null;
+        private Map<String, Object> extensions = Map.of();
         private final List<DomainScope> scopes = new ArrayList<>();
         private final List<DomainModel> models = new ArrayList<>();
 
@@ -614,9 +625,11 @@ public class DrefDomain {
         public Builder formats(Formats formats) { this.defaults = DomainDefaults.of(formats); return this; }
         public Builder scope(DomainScope scope) { this.scopes.add(scope); return this; }
         public Builder model(DomainModel model) { this.models.add(model); return this; }
+        public Builder extensions(Map<String, Object> extensions) { this.extensions = Extensions.copyOf(extensions); return this; }
+        public Builder extension(String key, Object value) { this.extensions = Extensions.with(extensions, key, value); return this; }
 
         public DrefDomain build() {
-            return new DrefDomain(name, version, description, defaults, scopes, models);
+            return new DrefDomain(name, version, description, defaults, scopes, models, extensions);
         }
     }
 

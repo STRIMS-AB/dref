@@ -1,11 +1,18 @@
-import type { DomainDocument, DrefProperty, DrefRule, Formats } from './types.js';
-import { getRules, resolveModels } from './validator.js';
+import type { DomainDocument, DomainModel, DrefProperty, DrefRule, Formats } from './types.js';
+import { formatOf, formatSlot, isEpochFormat, readDate, writeDate, type DateParts } from './dates.js';
+import { getRules } from './model.js';
+import { resolveModels } from './resolve.js';
+import { isFieldRef, isListRule, withSibling } from './rules.js';
+import { writeValue } from './values.js';
+
+/** The most values an example holds: lists of values that hold lists multiply, and a few lines can ask for millions. */
+const MAX_VALUES = 10_000;
 
 /**
  * An example record of a model: one value per property, following its type, its
  * field type's rules and its own, and the domain's formats. A `#Model` reference
- * holds an example of that model's key. The same domain gives the same example
- * every time.
+ * holds an example of that model's key, and an `@ValueModel` property an example of
+ * that value. The same domain gives the same example every time.
  *
  * It is a starting point, not a proof: most rule sets are followed (bounds, lengths,
  * prefixes, enums, common patterns), but a pattern the sampler cannot read, or rules
@@ -13,52 +20,60 @@ import { getRules, resolveModels } from './validator.js';
  * Check the example with {@link validateInstance} before relying on it.
  *
  * Throws when the domain has no such model, or a property names a field type the
- * domain does not declare (as {@link resolveModels} does).
+ * domain does not declare (as {@link resolveModels} does), and when no example can be
+ * made: a value that holds itself has no end, and one of more than 10,000 values is
+ * no use to a reader.
  */
 export function exampleInstance(domain: DomainDocument, modelName: string): Record<string, any> {
   const model = resolveModels(domain).find((m) => m.name === modelName);
   if (!model) throw new Error(`Unknown model: '${modelName}'.`);
-  const formats = domain.defaults?.formats;
-  const properties = model.properties ?? [];
-  const record: Record<string, any> = {};
-  const names = properties.map((p) => p.name);
+  return new ExampleMaker(domain.defaults?.formats).record(model, 0);
+}
 
-  // Properties whose rules name a sibling (`$field`) come after the ones they name
-  const waiting = properties.filter((p) => getRules(p).some((r) => isFieldRef(r.param)));
-  for (const prop of properties) {
-    if (!waiting.includes(prop)) record[prop.name] = exampleValue(prop, getRules(prop), formats);
-  }
-  for (const prop of waiting) {
-    const rules: DrefRule[] = [];
-    for (const rule of getRules(prop)) {
-      if (!isFieldRef(rule.param)) rules.push(rule);
-      else if (record[String(rule.param).slice(1)] !== undefined) rules.push({ ...rule, param: record[String(rule.param).slice(1)] });
+/** Makes the records and values of one example. */
+class ExampleMaker {
+  /** How many values it holds so far. */
+  private values = 0;
+  /** The models of the record that is made and of the values around it. */
+  private readonly open = new Set<DomainModel>();
+
+  constructor(private readonly formats: Formats | undefined) {}
+
+  record(model: DomainModel, variant: number): Record<string, any> {
+    if (this.open.has(model)) throw new Error(`No example: the value model '${model.name}' leads back to itself.`);
+    this.open.add(model);
+    const properties = model.properties ?? [];
+    const made: Record<string, any> = {};
+    // Properties whose rules name a sibling (`$field`) come after the ones they name
+    const waits = (p: DrefProperty) => getRules(p).some((r) => isFieldRef(r.param));
+    for (const prop of [...properties.filter((p) => !waits(p)), ...properties.filter(waits)]) {
+      const rules = getRules(prop).flatMap((rule) => withSibling(rule, properties, made) ?? []);
+      writeValue(made, prop.name, this.value(prop, rules, variant));
     }
-    record[prop.name] = exampleValue(prop, rules, formats);
+    this.open.delete(model);
+
+    // In the model's own order, whatever order the values were made in
+    const ordered: Record<string, any> = {};
+    for (const { name } of properties) writeValue(ordered, name, made[name]);
+    return ordered;
   }
 
-  // In the model's own order, whatever order the values were made in
-  const ordered: Record<string, any> = {};
-  for (const name of names) ordered[name] = record[name];
-  return ordered;
-}
+  private value(prop: DrefProperty, rules: DrefRule[], variant: number): any {
+    if (!prop.list) return this.single(prop, rules, variant);
+    const range = rules.find((r) => r.type === 'range')?.param as { min?: number; max?: number } | undefined;
+    let count = Math.max(1, Number(range?.min ?? 1) || 1);
+    if (range?.max !== undefined && Number.isFinite(Number(range.max))) count = Math.min(count, Math.max(0, Number(range.max)));
+    count = Math.min(count, 20);
+    const itemRules = rules.filter((r) => !isListRule(r.type));
+    const items: any[] = [];
+    for (let i = 0; i < count; i++) items.push(this.single(prop, itemRules, variant + i));
+    return items;
+  }
 
-function isFieldRef(param: unknown): boolean {
-  return typeof param === 'string' && param.length > 1 && param.startsWith('$');
-}
-
-const LIST_RULES = new Set(['range', 'unique']);
-
-function exampleValue(prop: DrefProperty, rules: DrefRule[], formats: Formats | undefined): any {
-  if (!prop.list) return scalar(prop, rules, formats, 0);
-  const range = rules.find((r) => r.type === 'range')?.param as { min?: number; max?: number } | undefined;
-  let count = Math.max(1, Number(range?.min ?? 1) || 1);
-  if (range?.max !== undefined && Number.isFinite(Number(range.max))) count = Math.min(count, Math.max(0, Number(range.max)));
-  count = Math.min(count, 20);
-  const itemRules = rules.filter((r) => !LIST_RULES.has(r.type));
-  const items: any[] = [];
-  for (let i = 0; i < count; i++) items.push(scalar(prop, itemRules, formats, i));
-  return items;
+  private single(prop: DrefProperty, rules: DrefRule[], n: number): any {
+    if (++this.values > MAX_VALUES) throw new Error('No example: it would hold more than 10,000 values.');
+    return prop.embeddedModel ? this.record(prop.embeddedModel, n) : scalar(prop, rules, this.formats, n);
+  }
 }
 
 /** The `n`th example of a single value: 0 is the plain one, the others differ from it (items of a list). */
@@ -137,49 +152,34 @@ function number(integer: boolean, rules: DrefRule[], n: number): number {
 // Dates and times
 // ---------------------------------------------------------------------------
 
-const ISO: Record<'Date' | 'Time' | 'DateTime', string> = { Date: 'YYYY-MM-DD', Time: 'HH:mm:ss', DateTime: 'YYYY-MM-DDTHH:mm:ssZ' };
-/** Every example is built around one instant, so that it is the same from run to run. */
-const SAMPLE = Date.UTC(2026, 0, 15, 9, 30, 0);
-const DAY = 86_400_000;
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+/** Every example is built around one instant, so that it is the same from run to run. In seconds since the Unix epoch. */
+const SAMPLE = Date.UTC(2026, 0, 15, 9, 30, 0) / 1000;
+/** What a bound does not say, such as the day of a time, is that of the sample. */
+const SAMPLE_DAY: DateParts = { YYYY: 2026, MM: 1, DD: 15, HH: 0, mm: 0, ss: 0 };
 
 function temporal(type: 'Date' | 'Time' | 'DateTime', rules: DrefRule[], formats: Formats | undefined, n: number): string | number {
-  const declared = (type === 'Date' ? formats?.date : type === 'Time' ? formats?.time : formats?.dateTime)?.trim();
-  const pattern = !declared || declared.toLowerCase() === 'iso8601' ? ISO[type] : declared;
+  const format = formatOf(formatSlot(type)!, formats);
+  // A time goes past its bound by a minute: a day later it would be the same time again
+  const past = type === 'Time' ? MINUTE : DAY;
   let at = SAMPLE;
   for (const rule of rules) {
     if (rule.type !== 'after' && rule.type !== 'before') continue;
-    const bound = instant(rule.param, declared, pattern);
-    if (bound !== null) at = rule.type === 'after' ? Math.max(at, bound + DAY) : Math.min(at, bound - DAY);
+    const bound = instant(rule.param, format);
+    if (bound !== null) at = rule.type === 'after' ? Math.max(at, bound + past) : Math.min(at, bound - past);
   }
-  at += n * (type === 'Time' ? 3_600_000 : DAY);
-  if (declared === 'epoch') return Math.floor(at / 1000);
-  if (declared === 'epochMillis') return at;
-  const d = new Date(at);
-  const two = (v: number) => String(v).padStart(2, '0');
-  const parts: Record<string, string> = {
-    YYYY: String(d.getUTCFullYear()).padStart(4, '0'), MM: two(d.getUTCMonth() + 1), DD: two(d.getUTCDate()),
-    HH: two(d.getUTCHours()), mm: two(d.getUTCMinutes()), ss: two(d.getUTCSeconds()),
-  };
-  return pattern.replace(/YYYY|MM|DD|HH|mm|ss/g, (token) => parts[token]);
+  return writeDate(at + n * (type === 'Time' ? HOUR : DAY), format);
 }
 
 /** The instant a bound names, written as the property's own values are (or in ISO 8601); null when it does not read. */
-function instant(bound: unknown, declared: string | undefined, pattern: string): number | null {
-  if (typeof bound === 'number') return declared === 'epoch' ? bound * 1000 : bound;
+function instant(bound: unknown, format: string): number | null {
+  if (typeof bound === 'number') return format === 'epoch' ? bound : bound / 1000;
   if (typeof bound !== 'string') return null;
-  const tokens: string[] = [];
-  const shape = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/YYYY|MM|DD|HH|mm|ss/g, (token) => {
-    tokens.push(token);
-    return token === 'YYYY' ? '(\\d{4})' : '(\\d{2})';
-  });
-  const m = new RegExp(`^${shape}$`).exec(bound);
-  if (m && tokens.length > 0) {
-    const part = (token: string, otherwise: number) => (tokens.includes(token) ? Number(m[tokens.indexOf(token) + 1]) : otherwise);
-    const at = Date.UTC(part('YYYY', 2026), part('MM', 1) - 1, part('DD', 15), part('HH', 0), part('mm', 0), part('ss', 0));
-    return Number.isFinite(at) ? at : null;
-  }
-  const iso = Date.parse(bound);
-  return Number.isFinite(iso) ? iso : null;
+  const read = isEpochFormat(format) ? null : readDate(bound, format, SAMPLE_DAY);
+  const iso = Date.parse(bound) / 1000;
+  return read ?? (Number.isFinite(iso) ? iso : null);
 }
 
 // ---------------------------------------------------------------------------

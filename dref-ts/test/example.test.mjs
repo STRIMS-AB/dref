@@ -99,6 +99,14 @@ test('example: the same domain gives the same record, and dates follow the domai
   assert.equal(checked(dated({ dateTime: 'epoch' }), 'Visit').record.at, Date.UTC(2026, 0, 15, 9, 30, 0) / 1000);
 });
 
+test('example: a time goes past its bound', () => {
+  const opens = (type, param) => exampleInstance({ name: 'D', models: [{ name: 'Shop', properties: [
+    { name: 'id', type: 'String', key: true }, { name: 'opens', type: 'Time', rules: [{ type, param }] }] }] }, 'Shop').opens;
+  assert.equal(opens('after', '06:00:00'), '09:30:00', 'the plain example, when it does');
+  assert.equal(opens('after', '23:30:00'), '23:31:00');
+  assert.equal(opens('before', '08:00:00'), '07:59:00');
+});
+
 test('example: patterns the sampler reads, and the ones it leaves to the validator', () => {
   const one = (pattern) => exampleInstance({ name: 'P', models: [{ name: 'M', properties: [
     { name: 'v', type: 'String', rules: [{ type: 'pattern', param: pattern }] }] }] }, 'M').v;

@@ -3,10 +3,10 @@
   "private": true,
   "version": "0.2.1",
   "type": "module",
-  "description": "The DRef specification: its schema, its transformation catalog and example domain documents",
+  "description": "The DRef specification: its schema, its transformation catalog, its shared cases and example domain documents",
   "license": "Apache-2.0",
   "scripts": {
-    "validate": "node scripts/validate.mjs"
+    "validate": "node scripts/validate.mjs && node scripts/check-spec.mjs && node scripts/check-cases.mjs"
   },
   "devDependencies": {
     "@dref/validator": "file:../dref-ts",

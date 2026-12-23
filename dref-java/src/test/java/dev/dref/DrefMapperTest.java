@@ -4,7 +4,10 @@ import dev.regl.ValidationResult;
 
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -168,7 +171,7 @@ public class DrefMapperTest {
         Map<String, Object> source = Map.of("product_code", "  Widget Pro  ");
         MappingResult result = DrefMapper.map(source, mapping, reference -> {
             assertEquals("com.acme.slug", reference);
-            return s -> String.valueOf(s).toUpperCase();
+            return s -> String.valueOf(s).toUpperCase(Locale.ROOT);
         });
 
         assertTrue(result.isValid(), "Mapping should succeed: " + result.errors());
@@ -291,6 +294,51 @@ public class DrefMapperTest {
                 new Formats("YYYY-MM-DD", null, "DD/MM/YYYY HH:mm:ss")).target();
         assertEquals("2026-11-30", row.get("day"));
         assertEquals("30/11/2026 09:15:00", row.get("seenAt"));
+    }
+
+    @Test
+    void theParameterOfATransformIsCheckedWhenItIsMade() {
+        for (Object wrong : new Object[] {null, "x", Map.of(), Map.of("pattern", ""), Map.of("pattern", "a", "replacement", 1)}) {
+            assertThrows(IllegalArgumentException.class, () -> new Transform(TransformType.REPLACE, wrong), String.valueOf(wrong));
+        }
+        for (Object wrong : new Object[] {null, 3, Map.of("start", -1), Map.of("start", 0.5), Map.of("start", 0, "end", "4")}) {
+            assertThrows(IllegalArgumentException.class, () -> new Transform(TransformType.SUBSTRING, wrong), String.valueOf(wrong));
+        }
+        assertEquals("Transform 'roundTo' requires a whole number of decimals.",
+                assertThrows(IllegalArgumentException.class, () -> new Transform(TransformType.ROUND_TO, 1.5)).getMessage());
+        assertThrows(IllegalArgumentException.class, () -> new Transform(TransformType.MULTIPLY, Double.NaN));
+        assertThrows(IllegalArgumentException.class, () -> new Transform(TransformType.TRIM, "x"));
+
+        assertEquals("b.b", DrefMapper.applyTransform("a.a", new Transform(TransformType.REPLACE, Map.of("pattern", "a", "replacement", "b"))));
+        assertEquals("..", DrefMapper.applyTransform("a.a.", new Transform(TransformType.REPLACE, Map.of("pattern", "a"))));
+        assertEquals("cd", DrefMapper.applyTransform("abcd", new Transform(TransformType.SUBSTRING, Map.of("start", 2.0, "end", 9_000_000_000L))));
+        assertEquals("", DrefMapper.applyTransform("abcd", new Transform(TransformType.SUBSTRING, Map.of("start", 7))));
+    }
+
+    @Test
+    void aNumberMayBeOfAnyClass() {
+        for (Number price : new Number[] {1999, 1999L, 1999.0, new BigDecimal("1999.00"), BigInteger.valueOf(1999)}) {
+            assertEquals(19.99, DrefMapper.applyTransform(price, new Transform(TransformType.DIVIDE, 100)));
+            assertEquals("1999", DrefMapper.applyTransform(price, new Transform(TransformType.TO_STRING)));
+            assertEquals(true, DrefMapper.applyTransform(price, new Transform(TransformType.TO_BOOLEAN)));
+            assertEquals("1970-01-01T00:33:19Z", DrefMapper.applyTransform(price, new Transform(TransformType.FORMAT_DATE, "unix")));
+        }
+        assertEquals("1999 + 0.1", DrefMapper.applyTransform(List.of(1999.0, 0.1), new Transform(TransformType.JOIN, " + ")));
+        assertEquals("12345678901234567890", DrefMapper.applyTransform(new BigInteger("12345678901234567890"), new Transform(TransformType.TO_STRING)));
+        assertEquals(1e308, DrefMapper.applyTransform(1e308, new Transform(TransformType.MULTIPLY, 100)), "no number is that large");
+    }
+
+    @Test
+    void aTargetInsideAValueNeedsTheNameOfTheValueOnly() {
+        DomainModel user = DomainModel.builder("User")
+                .property(Property.embedded("address", "Address").build())
+                .property(Property.builder("home.city", FieldType.STRING).build())
+                .build();
+        MappingDefinition mapping = MappingDefinition.builder("CRM").field("town", "address.city").field("home", "home.city").build();
+        assertEquals(Map.of("address", Map.of("city", "Lund"), "home.city", "Malmö"),
+                DrefMapper.map(Map.of("town", "Lund", "home", "Malmö"), mapping, null, user, null).target(), "a name may hold a dot");
+        assertEquals(newLinkedHashMap("home.city", null), DrefMapper.map(Map.of(), mapping, null, user, null).target(),
+                "a payload without an address makes none");
     }
 
     private static Map<String, Object> newLinkedHashMap(Object... kv) {

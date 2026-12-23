@@ -67,20 +67,22 @@ temporal rules (such as `isoDate` or `dateFormat`) are attached.
 
 `validateWrite` runs full instance validation and also rejects any property present in the payload
 whose effective authority (its own `authority`, falling back to the model's, which defaults to
-`'internal'`) does not match `writer`. Pass `previous` for full-object updates so `authority` and
-`immutable` are checked only on added, removed, or changed properties, and pass `requireUnowned =
-false` to skip `required` checks on fields owned by another authority:
+`'internal'`) does not match `writer`. Pass `previous`, the record as it is, for full-object
+updates: `authority` and `immutable` are then checked on the properties that are added, removed, or
+changed. Without it nothing tells what changes, and `immutable` is not checked. Pass
+`requireUnowned = false` to skip `required` and `notNull` on properties owned by another authority:
 
 ```typescript
 import { validateWrite, validateWriteOrThrow } from '@dref/validator';
 
+const previous = { email: 'ada@example.com', age: 23 };
 const res = validateWrite(
   { email: 'ada@example.com', age: 24 },
   customerModel,
   'client',
   undefined, // optional onInvalid callback
   undefined, // optional domain formats
-  previous,  // optional previous instance (checks authority & immutable only on changed fields)
+  previous,  // optional previous instance (checks authority & immutable on what changes)
   true       // requireUnowned (default true)
 );
 
@@ -115,6 +117,13 @@ const { isValid, errors, instance } = mapInstance(stripePayload, mapping);
 //   { from: ['first_name', 'last_name'], to: 'fullName',
 //     transform: [{ type: 'join', param: ' ' }] }
 // Without a transform the target receives the array of present values as a list.
+
+// `to` may lead into a value the model holds: { from: 'ship_city', to: 'shipTo.city' }
+// creates `shipTo` when the payload has a city, and leaves its other properties as they are.
+
+// Give the model and the formats of the domain the mapper writes into. Without them, 'shipTo.city'
+// is the whole name of a property, and `formatDate` writes a DateTime in the ISO form.
+mapInstance(stripePayload, mapping, { targetModel: orderModel, formats: domain.defaults?.formats });
 ```
 
 ## Domain validation
@@ -122,22 +131,34 @@ const { isValid, errors, instance } = mapInstance(stripePayload, mapping);
 ```typescript
 import {
   validateDomain,
+  locateErrors,
+  shapeErrors,
   validateModel,
   resolveModels,
   validateMappingDefinition
 } from '@dref/validator';
 
 // validateDomain(document):       validates a whole Domain Document envelope and all models
+// locateErrors(document):         the same errors, each with the position of the scope, model,
+//                                 property, or mapping it is about, for a designer that shows it there
+// shapeErrors(document):          only what is wrong with its shape: a text where a list belongs
 // validateModel(model, formats?): validates a single model (after resolving default field types)
 // resolveModels(domain):          expands defaults.fields and #Model references into concrete models
 // validateMappingDefinition(m):   validates a standalone mapsFrom mapping definition
 ```
 
-Both `validateDomain` and `validateModel` report rules that cannot run on their property
-(`unknownRule`, `ruleType`, `rulePattern`; specification §4.7), and report `unknownMappingTarget`
-(on `mapsFrom.<mappingName>`) when a `mapsFrom` field mapping targets a property not declared on
-its containing model. `validateDomain` also checks the rules a property gets from its field type
-or its referenced key against its expanded type, reporting those as `Model.property`.
+The specification lists every error (§5.6). Both `validateDomain` and `validateModel` report rules
+that cannot run on their property (`unknownRule`, `ruleType`, `rulePattern`, `param`; §4.7), and
+report on `mapsFrom.<mappingName>` a field mapping that targets a property not declared on its
+containing model (`unknownMappingTarget`) or has a transform that cannot run (`unknownTransform`,
+`param`). `validateDomain` also checks the rules a property gets from its field type or its
+referenced key, and reports them on that property.
+
+A document of a wrong shape, such as one whose `models` is not a list, has `shape` errors and no
+others: `models[0].properties[1].rules`, "Expected a list, got string.". The other functions of this
+package, such as `resolveModels` and `fromDocument`, take a valid document: check one that comes from
+outside first. The JSON Schema (`https://dref.dev/schemas/v1/domain.json`) also refuses an attribute
+that DRef does not have, such as a misspelled one, which `validateDomain` ignores.
 
 ## DRef 1.1.0 helpers
 
@@ -148,6 +169,9 @@ or its referenced key against its expanded type, reporting those as `Model.prope
   - `'event'`: at least one property, every property is immutable, and at least one is `key: true`.
   - `'value'`: at least one property, every property is immutable, and no `key`.
   - `'entity'`: anything else (must declare at least one `key: true` property).
+
+  `classifyModels(domain)` answers for every model of a document, and knows the rules that a field
+  type brings.
 - **Integer type & semantic property attributes** — `FieldType` includes `'Integer'` (whole
   numbers with no fractional part). Properties support `searchable`, `sensitivity`
   (`'public' | 'internal' | 'personal' | 'secret'`), `unit`, `deprecated`, and `relation` (for
@@ -165,6 +189,7 @@ or its referenced key against its expanded type, reporting those as `Model.prope
   formatDisplay('{firstName} {lastName}', { firstName: 'Ada', lastName: 'Lovelace' });
   // 'Ada Lovelace'
   ```
+  Give a model in place of the text to format its own `display`.
 - **TTL helpers (`isValidTtl`, `parseTtlSeconds`)** — validate and convert `ttl` expressions to
   seconds (`s`, `m`, `h`, `d`, `M = 30d`, `y = 365d`):
   ```ts
@@ -174,13 +199,104 @@ or its referenced key against its expanded type, reporting those as `Model.prope
   parseTtlSeconds('3M');  // 7776000
   ```
 - **Compatibility diffing (`diffCompatibility`, `isDomainCompatible`)** — compares two
-  `DomainDocument` objects and classifies every change as `'BREAKING'` or `'NON_BREAKING'`:
+  `DomainDocument` objects and classifies every change as `'BREAKING'` or `'NON_BREAKING'`. A
+  change in an extension is `'UNKNOWN'` until you judge it (see [Extensions](#extensions)):
   ```ts
   import { diffCompatibility, isDomainCompatible } from '@dref/validator';
 
   const changes = diffCompatibility(before, after);
   const compatible = isDomainCompatible(changes);
   ```
+
+## A value inside a record (`@Model`)
+
+```ts
+import { formatDisplay, resolveModels, validateInstance, type DomainDocument } from '@dref/validator';
+
+const shop: DomainDocument = {
+  name: 'Shop',
+  models: [
+    {
+      name: 'Address',
+      properties: [
+        { name: 'street', type: 'String', sensitivity: 'personal', rules: [{ type: 'immutable' }] },
+        { name: 'city', type: 'String', required: true, rules: [{ type: 'immutable' }] }
+      ]
+    },
+    {
+      name: 'Order',
+      display: 'Order {id} to {shipTo.city}',
+      properties: [
+        { name: 'id', type: 'String', required: true, key: true },
+        { name: 'shipTo', type: '@Address', authority: 'client' },
+        { name: 'stops', type: '@Address', list: true }
+      ]
+    }
+  ]
+};
+
+const order = resolveModels(shop).find((m) => m.name === 'Order')!;
+
+formatDisplay(order, { id: 'A7', shipTo: { city: 'Lund' } }); // 'Order A7 to Lund'
+validateInstance({ id: 'A7', stops: [{ city: 'Lund' }, { city: 4 }] }, order).errors;
+// [{ field: 'stops[1].city', rule: 'type', message: 'Expected a String, got number.' }]
+```
+
+A `#Customer` property holds the key of a customer. An `@Address` property holds an address itself,
+or a list of them. The model it names is a value: it has no `key`, and all its properties are
+`immutable`. A value may hold other values, but none that leads back to itself.
+
+The property that holds a value says what concerns the record: who may write it (`authority`) and
+whether it is stored (`ephemeral`). A value is written whole and stored whole, so its model says
+neither. The model says what concerns the data: types, rules, and `sensitivity`.
+`effectiveSensitivity(property)` gives the highest sensitivity of what a property holds, all the way
+down: `shipTo` is `'personal'` because of the street in it.
+
+With every value replaced by its properties, a model may come to 1,000 properties; one that is larger
+is an `embeddedValueTooLarge` error.
+
+## What is never stored (`ephemeral`)
+
+```ts
+import { durableModel, validateInstance, type DomainModel } from '@dref/validator';
+
+const run: DomainModel = {
+  name: 'Run',
+  properties: [
+    { name: 'id', type: 'String', required: true, key: true },
+    { name: 'distance', type: 'Number' },
+    { name: 'speed', type: 'Number', required: true, ephemeral: true }
+  ]
+};
+
+validateInstance({ id: 'r1', distance: 40, speed: 3.5 }, run).isValid;           // true: the live record
+validateInstance({ id: 'r1', distance: 40 }, durableModel(run)).isValid;         // true: the stored one
+```
+
+`ephemeral: true` marks a property, or a whole model, that lives in memory or on the wire only. A
+property that says nothing follows its model. `durableModel(model)` gives the model without its
+ephemeral properties: a stored record is checked against it, and the live record against the model
+itself. What is stored needs its key, so an ephemeral key is an `ephemeralKey` error unless its
+whole model is ephemeral.
+
+## Extensions
+
+```ts
+import { diffCompatibility, isDomainCompatible } from '@dref/validator';
+
+const changes = diffCompatibility(before, after, {
+  'acme.storage': (was, is) => (was?.table === is?.table ? 'NON_BREAKING' : 'BREAKING')
+});
+isDomainCompatible(changes); // false while a change is 'BREAKING' or 'UNKNOWN'
+```
+
+An `extensions` object on the domain, a model, or a property holds what a host keeps there for its
+own use, under a key that names its owner: `{ 'acme.storage': { table: 'orders' } }`. DRef carries
+it as it is, and checks only that each key has this form and each value is an object
+(`extensionFormat`). A block that changes is an `extensionChanged` change with the severity
+`'UNKNOWN'`, because DRef cannot tell what it means. The third argument of `diffCompatibility` gives
+a function for each key you know: it receives the block before and after, and answers `'BREAKING'`
+or `'NON_BREAKING'`.
 
 ## An example record
 
@@ -196,10 +312,12 @@ validateInstance(record, model, undefined, domain.defaults?.formats).isValid; //
 
 `exampleInstance` makes one value per property from its type, its field type's rules and its own,
 and the domain's formats: bounds, lengths, prefixes, enums, lists with their range, a `#Model`
-reference as an example of that model's key, and a text for most `pattern` rules. The same domain
-gives the same record every time, which makes it usable in documents and tests. It is a starting
-point: a pattern with a lookaround or a back-reference, or rules that contradict each other, leave
-a value that `validateInstance` reports, so check the record before relying on it.
+reference as an example of that model's key, an `@Model` property as an example of that value, and a
+text for most `pattern` rules. The same domain gives the same record every time, which makes it
+usable in documents and tests. It is a starting point: a pattern with a lookaround or a
+back-reference, or rules that contradict each other, leave a value that `validateInstance` reports,
+so check the record before relying on it. A record of more than 10,000 values is refused with an
+error.
 
 ## Coherence hints
 
@@ -270,27 +388,48 @@ description, and formats.
 ```ts
 import { RULE_CATALOG, describeRule } from '@dref/validator';
 
-RULE_CATALOG.minLength;            // { name: 'Minimum Length', description: 'Requires text to be at least {value} characters.' }
+RULE_CATALOG.minLength;            // { name: 'Minimum Length', description: 'Requires text to be at least {value} characters.',
+                                   //   targetType: 'STRING', parameterType: 'NUMBER' }
 describeRule('minLength', 12);     // 'Requires text to be at least 12 characters.'
 describeRule('range', { min: 2 }); // 'Restricts the number of items in a list to the range 2 or more.'
 ```
 
-`RULE_CATALOG` holds every rule's name and sentence, in the words of regl's catalog, and DRef's
-marker `immutable`. `describeRule` puts a rule's parameter in its sentence (a list as its items,
+`RULE_CATALOG` holds every rule's name and sentence, in the words of regl's catalog, with the values
+it targets and the parameter it takes, and DRef's marker `immutable`. `describeRule` puts a rule's parameter in its sentence (a list as its items,
 a range as its bounds, `$field` as the value of that field; "…" while there is none).
+
+## Coming from 0.2
+
+The functions of 0.2 are all there. These answers are different:
+
+- **`notNull` refuses an absent property**, not only `null`. A client that sends part of a record now
+  gets this error for what it leaves out.
+- **Lists**: `null` in a list is a `type` error, and so is `""` given for a list. `unique` refuses
+  `[1, 1.0]`, since numbers are equal by their value.
+- **The rules of a property with a dot in its name** are checked. They were not.
+- **A wrong document has more errors**: a shape such as `rules: 'email'` or `severity: 'warning'`
+  (`shape`), an empty `enum`, a `minLength` of `2.5`, a transform without its parameter.
+- **Names**: `duplicateField` is now `duplicateFrom`, and the second scope of a name is at
+  `scopes[<name>]`, where it was at `scopes`.
+- **`effectiveSensitivity`** of a word that DRef does not have is `'secret'`.
+- **Types**: a `CompatibilityChange` can have the severity `'UNKNOWN'`, for a change in an extension,
+  and has no `model` when it is about the domain.
 
 ## Rule / Transformation Catalog Keep-in-Sync
 
 Every rule (type, parameter type, or name change) inherited from the Regl specification must be
-reflected in `src/types.ts` (rule unions), `src/validator.ts`, and `src/catalog.ts` (its name and
-sentence; `test/catalog.test.mjs` compares them with regl's file when regl is checked out beside
-dref), with test coverage in `test/validator.test.mjs`. The `severity` field (`'error' | 'warn'`)
+reflected in `src/types.ts` (rule unions), `src/rules.ts` (what it checks), and `src/catalog.ts` (its
+name, sentence, target, and parameter; `test/catalog.test.mjs` compares them with regl's file when
+regl is checked out beside dref), with test coverage in `test/validator.test.mjs`. The `severity` field (`'error' | 'warn'`)
 mirrors `DrefRule.severity`, `domain.schema.json`, and the `errors` vs `warnings` split in
 validation results.
 
 Every transformation in `dref-spec/transformations-catalog.json` must be reflected in
 `src/types.ts` (`TransformType` union) and `src/mapper.ts`, with test coverage in
 `test/mapper.test.mjs`.
+
+`test/conformance.test.mjs` runs the cases of [`dref-spec/conformance`](../dref-spec/conformance),
+which every implementation of DRef answers the same way.
 
 ## Build & Test
 

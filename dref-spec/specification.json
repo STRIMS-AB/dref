@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0-draft",
   "title": "DRef Specification",
   "description": "Universal domain definition, validation, and mapping specification",
   "domain": {
@@ -28,7 +28,7 @@
           "formats": {
             "type": "object",
             "required": false,
-            "description": "Format conventions for the Date, Time, and DateTime field types across all models in this domain. Each slot is a dref token pattern (YYYY MM DD HH mm ss), the named form 'iso8601' (that value kind's ISO-8601 representation), or the named epoch forms 'epoch' (Unix seconds) and 'epochMillis' (Unix milliseconds) whose values are whole numbers rather than strings. A DateTime in the ISO form (YYYY-MM-DDTHH:mm:ssZ) may carry a fraction of a second after its seconds, one to nine digits.",
+            "description": "Format conventions for the Date, Time, and DateTime field types across all models in this domain. Each slot is a dref token pattern (the tokens are YYYY MM DD HH mm ss, any other character stands for itself), the named form 'iso8601' (that value kind's ISO-8601 representation), or the named epoch forms 'epoch' (Unix seconds) and 'epochMillis' (Unix milliseconds), each name written exactly so, whose values are whole numbers rather than strings. A DateTime in the ISO form (YYYY-MM-DDTHH:mm:ssZ) may carry a fraction of a second after its seconds, one to nine digits.",
             "properties": {
               "date": {
                 "type": "string",
@@ -62,7 +62,7 @@
               "type": {
                 "type": "string",
                 "required": true,
-                "description": "Base builtin field type (String, Number, Integer, Boolean, Date, DateTime, Time) or another declared field type. Model references ('#Model') are not permitted here."
+                "description": "Base builtin field type (String, Number, Integer, Boolean, Date, DateTime, Time) or another declared field type. Model references ('#Model') and embedded values ('@ValueModel') are not permitted here."
               },
               "list": {
                 "type": "boolean",
@@ -113,6 +113,11 @@
         "type": "array",
         "required": false,
         "description": "The domain's DRef models, declared as siblings of 'scopes'. Each model may reference a scope by name ('scope'), but it is not mandatory."
+      },
+      "extensions": {
+        "type": "object",
+        "required": false,
+        "description": "Optional (1.2.0): what a host keeps in the document for its own use, as blocks by '<owner>.<name>' (see extensions)."
       }
     }
   },
@@ -149,13 +154,24 @@
       "display": {
         "type": "string",
         "required": false,
-        "description": "Human-readable label for an instance: a property name (e.g. 'name') or a template with '{property}' tokens (e.g. '{firstName} {lastName}')."
+        "description": "The label of an instance: a text with property names in braces (e.g. '{firstName} {lastName}'); a property name alone (e.g. 'name') is short for '{name}'. The name may be a path into an embedded value ('{address.city}'). See display."
       },
       "deprecated": {
         "type": "boolean",
         "required": false,
         "default": false,
         "description": "Whether this model is deprecated and superseded during non-breaking evolution."
+      },
+      "ephemeral": {
+        "type": "boolean",
+        "required": false,
+        "default": false,
+        "description": "Optional (1.2.0): true when instances live in memory or on the wire only and are never stored. Properties follow their model unless they say otherwise. Not permitted on a model used as an embedded value (embeddedValueEphemeral)."
+      },
+      "extensions": {
+        "type": "object",
+        "required": false,
+        "description": "Optional (1.2.0): what a host keeps on this model for its own use (see extensions)."
       },
       "scope": {
         "type": "string",
@@ -172,7 +188,7 @@
           "external"
         ],
         "default": "internal",
-        "description": "Model-level authority: the originating source of truth / owner of the record. Defaults to internal when omitted. Ownership metadata recorded in the document; not enforced structurally. Per-property authority (which principal may set an individual field, enforced by validateWrite) is a separate attribute on each property that inherits the model-level authority when omitted."
+        "description": "Model-level authority: the originating source of truth / owner of the record. Defaults to internal when omitted. Ownership metadata recorded in the document; not enforced structurally. Per-property authority (which principal may set an individual field, enforced by validateWrite) is a separate attribute on each property that inherits the model-level authority when omitted. Not permitted on a model used as an embedded value (embeddedValueAuthority)."
       },
       "property.authority": {
         "type": "enum",
@@ -213,7 +229,7 @@
           "type": {
             "type": "string",
             "required": true,
-            "description": "Builtin field type (String, Number, Integer, Boolean, Date, DateTime, Time; see fieldTypes), a domain field type declared under defaults.fields, or a model reference ('#Model') linking to another model's key property."
+            "description": "Builtin field type (String, Number, Integer, Boolean, Date, DateTime, Time; see fieldTypes), a domain field type declared under defaults.fields, a model foreign-key reference ('#Model'), or an embedded value model ('@ValueModel', see embeddedValues)."
           },
           "id": {
             "type": "string",
@@ -224,13 +240,13 @@
             "type": "boolean",
             "required": false,
             "default": false,
-            "description": "Whether the property must be present on an instance."
+            "description": "Whether the property must be set on an instance (see errors.record)."
           },
           "key": {
             "type": "boolean",
             "required": false,
             "default": false,
-            "description": "Part of the model's composite natural key."
+            "description": "Part of the model's composite natural key. Does not make the property required."
           },
           "list": {
             "type": "boolean",
@@ -246,7 +262,7 @@
               "internal",
               "external"
             ],
-            "description": "Principal permitted to set this property; omitted properties inherit the model-level authority (see model.attributes property.authority). Enforced by validateWrite."
+            "description": "Principal permitted to set this property; omitted properties inherit the model-level authority (see model.attributes property.authority). Enforced by validateWrite. Not permitted inside an embedded value, which is written whole under the authority of the property that holds it (embeddedValueAuthority)."
           },
           "description": {
             "type": "string",
@@ -256,7 +272,7 @@
           "searchable": {
             "type": "boolean",
             "required": false,
-            "description": "Whether this property should be indexed for text search. Defaults to true for non-secret, non-reference String properties (and field types whose base is String), and false otherwise (including '#Model' references)."
+            "description": "Whether this property should be indexed for text search. Defaults to true for non-secret, non-reference, non-embedded String properties (and field types whose base is String), and false otherwise (including '#Model' references and '@ValueModel' embeddings)."
           },
           "sensitivity": {
             "type": "enum",
@@ -268,7 +284,7 @@
               "secret"
             ],
             "default": "internal",
-            "description": "Data sensitivity classification. 'personal' marks personal data (e.g. GDPR/PII); 'secret' marks values that must never be indexed or exposed via exploration APIs."
+            "description": "Data sensitivity classification, from the least to the most sensitive. 'personal' marks personal data (e.g. GDPR/PII); 'secret' marks values that must never be indexed or exposed via exploration APIs. The effective sensitivity of a property that holds an embedded value is the highest among its own and those of every property inside the value, all the way down; that of any other property, a '#Model' reference included, is its own. What cannot be known counts as secret: a value whose model is not there, or a word that is none of the four."
           },
           "unit": {
             "type": "string",
@@ -281,10 +297,20 @@
             "default": false,
             "description": "Whether this property is deprecated."
           },
+          "ephemeral": {
+            "type": "boolean",
+            "required": false,
+            "description": "Optional (1.2.0): true when this property lives in memory or on the wire only and is never stored; omitted properties follow their model (see ephemeral). Not permitted inside an embedded value, which is stored whole or not at all (embeddedValueEphemeral), nor on a key property unless the whole model is ephemeral (ephemeralKey)."
+          },
+          "extensions": {
+            "type": "object",
+            "required": false,
+            "description": "Optional (1.2.0): what a host keeps on this property for its own use (see extensions)."
+          },
           "relation": {
             "type": "object",
             "required": false,
-            "description": "Optional navigation and semantic metadata for a '#Model' reference property (forbidden on non-'#Model' properties): { as?, description?, inverse?, inverseDescription? }. Names 'as' and 'inverse' must match ^[A-Za-z][A-Za-z0-9_]{0,63}$, may not be 'none' (case-insensitive), and may not collide with properties or other relation names on their respective models. Cardinality is derived from 'list'.",
+            "description": "Optional navigation and semantic metadata for a '#Model' reference property (forbidden on non-'#Model' properties): { as?, description?, inverse?, inverseDescription? }. Names 'as' and 'inverse' must match ^[A-Za-z][A-Za-z0-9_]{0,63}$, may not be 'none', and may not collide with properties or other relation names on their respective models, all in upper or lower case. Cardinality is derived from 'list'.",
             "defaultRelationAs": "When 'as' is omitted, reference helpers (defaultRelationAs in TypeScript, PropertyRelation.defaultAs in Java) derive a default forward navigation name by stripping a common trailing key suffix (e.g. customerId -> customer, tagIds -> tags, tag_ids -> tags), returning null when no suffix matches or the candidate is not a valid distinct name."
           },
           "rules": {
@@ -298,7 +324,7 @@
     "consistency": {
       "description": "Architectural classification is derived, not declared (DRef 1.1.0). A model with a count range that either has no key or caps instances at max: 1 is a configuration; otherwise, a model with at least one property where every property carries the immutable rule is an event (when it has a key) or a value (when it has no key); anything else is an entity, which must declare at least one property with key: true. The entity key requirement is enforced by validateModel in the TypeScript and Java reference implementations.",
       "rules": [
-        "configuration: the model declares a count range and either declares no key or sets count.max to 1 (a keyed model with count: { max: 50000 } remains a bounded entity).",
+        "configuration: the model declares a count range (a min, a max or both) and either declares no key or sets count.max to 1 (a keyed model with count: { max: 50000 } remains a bounded entity).",
         "event: at least one property, every property carries the immutable rule, and at least one property has key: true (append-only record).",
         "value: at least one property, every property carries the immutable rule, and no property has key: true.",
         "entity: anything else (at least one mutable property, or no properties); must declare at least one property with key: true."
@@ -316,11 +342,42 @@
       "Time"
     ]
   },
+  "embeddedValues": {
+    "description": "A property whose type is '@ModelName' holds a value of that model: an object, or a list of objects. What concerns the record (who may write it, whether it is stored, whether it is a key) is said by the property that holds the value, never inside the value. What concerns the data itself (its types, its rules, its sensitivity) is said inside the value model. The model must classify as a value (see model.consistency).",
+    "propertyRules": [
+      "immutable",
+      "notNull",
+      "range",
+      "unique"
+    ],
+    "maxProperties": 1000,
+    "size": "Opened out, with every value replaced by its properties, a model that holds values has at most maxProperties properties. The size of a model is a sum over its properties: a property that holds a value counts for the size of its value model, whether or not it is a list, and any other property counts for 1. Each model's size is computed once and kept, and a sum that has passed the limit need not go on. A model that leads into a loop has no size.",
+    "paths": "'address.city' names the property 'city' inside the value that 'address' holds, to any depth, through properties that hold one value, not through a list or a reference. A display and the target of a mapping may use such a path. When a property's own name is the whole text, dot included, the text names that property."
+  },
+  "ephemeral": {
+    "description": "What is ephemeral lives in memory or on the wire only and is never stored. The live record is checked against the model as it stands, so required holds there. The stored record is checked against the model without its ephemeral properties, which durableModel(model) in TypeScript and DomainModel.durable() in Java give; nothing else changes in it. That check ignores what the record holds beyond the model, so a host stores the properties of the durable model and no others."
+  },
+  "display": {
+    "description": "The label of an instance, written by formatDisplay(model, instance) in TypeScript and DrefDisplay.format(model, instance) in Java. Blanks inside the braces make no difference. A number is written in plain digits, without an exponent, and without a fraction when it is whole. A boolean is true or false. The elements of a list are separated by ', '. Blanks around a value and around the label are removed, and several blanks in a row become one. An unset property gives nothing, and so do a text of blanks, an empty list and an object; in a list, an element that gives nothing is left out. When none of the named properties gives anything, there is no label (null). A blank display is as none."
+  },
+  "extensions": {
+    "description": "What a host keeps in a document for its own use, on the domain, a model or a property: an object of blocks by '<owner>.<name>', each an object. DRef carries it and says nothing about it: reading and writing a document keeps it as it is, and no check of a record looks at it. Keys that start with the reserved prefix belong to this specification, which defines none so far.",
+    "keyPattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$",
+    "reservedPrefix": "dref.",
+    "example": {
+      "acme.storage": {
+        "table": "orders"
+      }
+    }
+  },
+  "equalValues": {
+    "description": "Two JSON values are equal when they hold the same data: numbers by their value (1 and 1.0 are equal), lists element by element and in order, objects whatever the order of their keys. Inside an object, a key whose value is null is not the same as an absent key. This is what unique compares the elements of a list by, what tells whether a write changes a property, and what tells whether two documents differ."
+  },
   "rules": {
     "$ref": "https://regl.dev/catalog.json",
     "note": "All value-level validation rules (STRING, NUMBER, LIST, BOOLEAN, TEMPORAL) are defined by Regl and published at the referenced catalog URL. DRef references Regl normatively for validation. Only domain-governance metadata is defined below.",
     "parameterReferences": {
-      "description": "Cross-field parameter references: any parameterized rule with a scalar parameter (string, number or boolean — not enum, range or text) may take a '$fieldName' string instead of a literal value. During instance validation the reference is resolved against the named sibling property's value in the same model; when that property is unset in the instance (absent, null or empty string) the rule is skipped. Model validation rejects references that are empty, target an unknown property, target the constrained property itself, or target a property whose field type is incompatible with the rule's parameter (a number-parameter rule needs a Number sibling, a string-parameter rule a String sibling). String literals beginning with '$' are therefore always interpreted as references, and standalone single-property validation (no instance context) skips reference rules.",
+      "description": "Cross-field parameter references: any parameterized rule with a scalar parameter (string or number, not enum or range) may take a '$fieldName' string instead of a literal value. During instance validation the reference is resolved against the named sibling property's value in the same object, which inside an embedded value is that value; when that property is unset in the instance, or is ephemeral and the record a stored one, or its value cannot be the rule's parameter, the rule is skipped. Model validation rejects references that are empty, target an unknown property or target the constrained property itself, whatever the rule is, and those that target a property that is a list or an embedded value or whose builtin type is incompatible with the rule's parameter (a number-parameter rule needs a Number sibling, a string-parameter rule a String sibling). String literals beginning with '$' are therefore always interpreted as references, and standalone single-property validation (no instance context) skips reference rules.",
       "example": {
         "name": "endDate",
         "type": "Number",
@@ -333,7 +390,7 @@
       }
     },
     "rulesThatCannotRun": {
-      "description": "A rule that no value could be checked against is an error of the document: validateModel and validateDomain report 'unknownRule' (its type is not a rule of Regl's catalog, nor in Java a custom rule registered with Regl), 'ruleType' (its Regl targetType does not fit the property's values: STRING rules on String, Date, DateTime and Time, DATETIME rules on those under an epoch or epochMillis domain format, NUMBER rules on Number and Integer, BOOLEAN rules on Boolean, ANY rules on every type, LIST rules on a list itself, every other rule on each element of a list) and 'rulePattern' (a pattern that is not a regular expression or is longer than Regl's 1000 characters). Rules a property gets from its field type or from the key it references must fit it too; immutable is DRef's marker, not a rule, and a pattern naming a sibling ('$field') is not compiled.",
+      "description": "A rule that no value could be checked against is an error of the document: validateModel and validateDomain report 'unknownRule' (its type is not a rule of Regl's catalog, nor in Java a custom rule registered with Regl), 'ruleType' (its Regl targetType does not fit the property's values: STRING rules on String, Date, DateTime and Time, DATETIME rules on those under an epoch or epochMillis domain format, NUMBER rules on Number and Integer, BOOLEAN rules on Boolean, ANY rules on every type, although enum compares texts and refuses nothing on a number or a boolean, LIST rules and notNull on a list itself, every other rule on each element of a list), 'rulePattern' (a pattern that fits the property, but is not a regular expression or is longer than Regl's 1000 characters) and 'param' (the parameter is missing or null, an empty text, or of another type than Regl's catalog says; it is given to a rule that takes none, or to immutable; it has a fraction, for minLength, maxLength, length or precision; an enum is not a list of one text or more; a bound of a range is not a whole number from 0 up, or its min is above its max). Rules a property gets from its field type or from the key it references must fit it too, and are reported on the property that gets them; only 'param' and 'fieldRef' are reported where the rule is written. immutable is DRef's marker, not a rule, and a pattern naming a sibling ('$field') is not compiled. Where the type of a property is not known, because its model or its field type is not declared, neither 'ruleType' nor 'fieldRefType' is reported for it.",
       "example": {
         "name": "id",
         "type": "String",
@@ -400,29 +457,626 @@
       "description": "Rule severity: error means blocking (default), warn means non-blocking warning."
     }
   },
+  "errors": {
+    "description": "What the reference validators report. Each error has the rule that is broken and the field it is about. One error does not hide another, except for shape, and the order in which they are reported has no meaning. domain.schema.json checks the shape of a document and validateDomain what it means: a document has to pass both. The schema also refuses an attribute that DRef does not have, which validateDomain ignores, and null in place of an attribute, which validateDomain takes as absent. An implementation that reads a document into its own objects before it checks it may refuse the document instead of reporting an error marked mayRefuse, with an exception that says why, when those objects cannot hold it.",
+    "document": [
+      {
+        "rule": "shape",
+        "field": "<place>",
+        "description": "An attribute has a value of another kind than domain.schema.json gives it, such as a text where a list belongs, or none of the words it may be, such as the severity \"warning\", or a property has no name. The place is written models[0].properties[1].rules. A document with this error has no others, because what it means cannot be told.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "required",
+        "field": "name",
+        "description": "The domain has no name, or a blank one.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "pattern",
+        "field": "defaults.formats.<slot>",
+        "description": "The format is blank."
+      },
+      {
+        "rule": "pattern",
+        "field": "scopes[<name>]",
+        "description": "The scope's name does not match its pattern.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "duplicateScope",
+        "field": "scopes[<name>]",
+        "description": "An earlier scope has the same name."
+      },
+      {
+        "rule": "extensionFormat",
+        "field": [
+          "extensions",
+          "<Model>",
+          "<Model>.<property>"
+        ],
+        "description": "A key of an extensions object is not '<owner>.<name>' or starts with 'dref.', or its value is not an object."
+      },
+      {
+        "rule": "pattern",
+        "field": "defaults.fields.<name>",
+        "description": "The field type's name is not a plain identifier.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "shadowBuiltin",
+        "field": "defaults.fields.<name>",
+        "description": "The field type has the name of a builtin type.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "required",
+        "field": "defaults.fields.<name>",
+        "description": "The field type has no type.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "unknownFieldType",
+        "field": "defaults.fields.<name>",
+        "description": "The field type's base is neither a builtin nor a declared field type.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "fieldTypeCycle",
+        "field": "defaults.fields.<name>",
+        "description": "The field type's base leads back to the field type itself.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "param",
+        "field": "defaults.fields.<name>",
+        "description": "A rule of the field type has a wrong parameter (see rules.rulesThatCannotRun).",
+        "mayRefuse": true
+      },
+      {
+        "rule": "fieldRef",
+        "field": "defaults.fields.<name>",
+        "description": "A reference to a sibling in a rule of the field type is empty ('$').",
+        "mayRefuse": true
+      },
+      {
+        "rule": "duplicateModel",
+        "field": "<Model>",
+        "description": "An earlier model has the same name. The earlier one is meant wherever the name is used. relationTargetKey and relationNameCollision are not judged for the later one."
+      },
+      {
+        "rule": "unknownScope",
+        "field": "<Model>",
+        "description": "The model's scope is not declared."
+      },
+      {
+        "rule": "unknownFieldType",
+        "field": "<Model>.<property>",
+        "description": "The property's type is neither a builtin nor a declared field type.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "modelReference",
+        "field": "<Model>.<property>",
+        "description": "What follows '#' is not a model name.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "unknownModelReference",
+        "field": "<Model>.<property>",
+        "description": "The model after '#' is not declared.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "embeddedValue",
+        "field": "<Model>.<property>",
+        "description": "What follows '@' is not a model name.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "unknownEmbeddedValue",
+        "field": "<Model>.<property>",
+        "description": "The model after '@' is not declared.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "embeddedValueNotValue",
+        "field": "<Model>.<property>",
+        "description": "The model after '@' does not classify as a value."
+      },
+      {
+        "rule": "embeddedValueCycle",
+        "field": "<Model>.<property>",
+        "description": "The value model leads back to the model that declares the property."
+      },
+      {
+        "rule": "embeddedValueTooLarge",
+        "field": "<Model>",
+        "description": "Opened out, a model that holds values has more than 1,000 properties."
+      },
+      {
+        "rule": "embeddedValueAuthority",
+        "field": [
+          "<ValueModel>",
+          "<ValueModel>.<property>"
+        ],
+        "description": "A value model that is held by a property, or one of its properties, declares an authority. One error where it is declared, however many properties hold the value."
+      },
+      {
+        "rule": "embeddedValueEphemeral",
+        "field": [
+          "<ValueModel>",
+          "<ValueModel>.<property>"
+        ],
+        "description": "A value model that is held by a property, or one of its properties, declares ephemeral, true or false. One error where it is declared, however many properties hold the value."
+      },
+      {
+        "rule": "relationTargetKey",
+        "field": "<Model>.<property>",
+        "description": "A relation with an 'as' or an 'inverse' leads to a model that does not have exactly one key property. Any other reference follows the first of several keys, and in a model without a key the first property."
+      },
+      {
+        "rule": "relationNameCollision",
+        "field": "<Model>.<property>",
+        "description": "'as' or 'inverse' is already the name of a property or of another relation, in upper or lower case."
+      }
+    ],
+    "model": [
+      {
+        "rule": "pattern",
+        "field": [
+          "name",
+          "scope",
+          "ttl"
+        ],
+        "description": "The attribute does not match its pattern. A blank ttl is none."
+      },
+      {
+        "rule": "greaterThanOrEqual",
+        "field": "count",
+        "description": "min is below 0.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "range",
+        "field": "count",
+        "description": "max is below 0 or below min.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "required",
+        "field": "key",
+        "description": "An entity has no key property."
+      },
+      {
+        "rule": "duplicateProperty",
+        "field": "<property>",
+        "description": "An earlier property of the model has the same name."
+      },
+      {
+        "rule": "embeddedValueKey",
+        "field": "<property>",
+        "description": "A property that holds an embedded value is a key."
+      },
+      {
+        "rule": "ephemeralKey",
+        "field": "<property>",
+        "description": "A key property is ephemeral, and its whole model is not."
+      },
+      {
+        "rule": "invalidRelation",
+        "field": "<property>",
+        "description": "A relation on a property that is not a '#Model' reference."
+      },
+      {
+        "rule": "invalidRelationName",
+        "field": "<property>",
+        "description": "'as' or 'inverse' does not match its pattern, or is 'none'. A blank one is none."
+      },
+      {
+        "rule": "unknownRule",
+        "field": "<property>",
+        "description": "The rule is not in Regl's catalog."
+      },
+      {
+        "rule": "ruleType",
+        "field": "<property>",
+        "description": "The rule does not fit the property's values."
+      },
+      {
+        "rule": "rulePattern",
+        "field": "<property>",
+        "description": "A pattern that fits the property is not a regular expression, or is longer than 1000 characters."
+      },
+      {
+        "rule": "param",
+        "field": "<property>",
+        "description": "A rule has a wrong parameter.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "fieldRef",
+        "field": "<property>",
+        "description": "A reference to a sibling is empty ('$').",
+        "mayRefuse": true
+      },
+      {
+        "rule": "unknownFieldRef",
+        "field": "<property>",
+        "description": "The sibling is not a property of the model."
+      },
+      {
+        "rule": "selfFieldRef",
+        "field": "<property>",
+        "description": "The sibling is the property itself."
+      },
+      {
+        "rule": "fieldRefType",
+        "field": "<property>",
+        "description": "The sibling is a list or an embedded value, or its type does not fit the rule's parameter."
+      },
+      {
+        "rule": "pattern",
+        "field": "display",
+        "description": "Braces are not balanced or hold no name."
+      },
+      {
+        "rule": "unknownDisplayProperty",
+        "field": "display",
+        "description": "A name leads to no property."
+      },
+      {
+        "rule": "embeddedValueDisplay",
+        "field": "display",
+        "description": "A name is that of an embedded value, not of a property inside it."
+      },
+      {
+        "rule": "unknownMappingTarget",
+        "field": "mapsFrom.<mapping>",
+        "description": "A field mapping targets no property of the model, nor one inside a value it holds."
+      },
+      {
+        "rule": "unknownTransform",
+        "field": "mapsFrom.<mapping>",
+        "description": "A transform is not in the catalog.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "param",
+        "field": "mapsFrom.<mapping>",
+        "description": "A transform's parameter is missing or null, or is not one it takes. In an object the parts count too: pattern is a text that is not empty, replacement a text, and start and end are whole numbers from 0 up; only pattern has to be there.",
+        "mayRefuse": true
+      },
+      {
+        "rule": "duplicateFrom",
+        "field": "<source field>",
+        "description": "The mapping reads the same source field twice."
+      },
+      {
+        "rule": "required",
+        "field": [
+          "name",
+          "from",
+          "to"
+        ],
+        "description": "A mapping has no name, or a field mapping has no from, or several and no to. A blank text is none.",
+        "mayRefuse": true
+      }
+    ],
+    "record": [
+      {
+        "rule": "required",
+        "description": "The property is required and unset: absent, null or the empty text; on a list or an embedded value the empty text is a type error. Nothing else is checked on it. Anything but an object in place of the whole record is one such error, with the model's name as its field. With requireUnowned false, validateWrite checks neither required nor notNull on a property of another writer."
+      },
+      {
+        "rule": "notNull",
+        "description": "The property has the rule notNull, is not required, and is absent or null."
+      },
+      {
+        "rule": "type",
+        "description": "The value, or an element of a list, is not of the property's type. None of the rules is evaluated on it."
+      },
+      {
+        "rule": "format",
+        "description": "A date or time is not in the declared format: under epoch and epochMillis, anything but a whole number."
+      },
+      {
+        "rule": "unknownEmbeddedValue",
+        "description": "The value model of an embedded value is not there to check the value against."
+      },
+      {
+        "rule": "<rule>",
+        "description": "A rule of the property refuses the value: the error has the rule's own name, e.g. email. With the severity warn it is a warning."
+      }
+    ],
+    "write": [
+      {
+        "rule": "authority",
+        "description": "The payload holds a property whose effective authority is not the writer. With a previous state, only when the property changes. An embedded value is judged whole, on the property that holds it."
+      },
+      {
+        "rule": "immutable",
+        "description": "The write changes an immutable property of the previous state. Always an error: the marker has no severity."
+      }
+    ],
+    "paths": "The field of an error in a record says where it is: email, tags[2], address.city, stops[0].address.city. An error about a whole list is at the list: tags."
+  },
   "compatibility": {
-    "description": "Reference implementations expose DrefCompatibility.diff(before, after) (Java) and diffCompatibility(before, after) (TypeScript) to classify every difference between two domain documents as BREAKING or NON_BREAKING, with DrefCompatibility.isCompatible(changes) and isDomainCompatible(changes) helpers.",
+    "description": "DrefCompatibility.diff(before, after) (Java) and diffCompatibility(before, after) (TypeScript) compare two versions of a domain and list what changed, each change with a code, the model and the property it is about, and a severity. The models are compared after expansion of field types and references, so a rule added to a field type is reported on each property that has it; a property that follows its model in authority or ephemeral changes with it, and is reported too; a change inside a value model is reported once, on that model. A model or a property that is added or removed is one change: what it holds is not reported separately. An attribute that says its default is no change, nor is a param that is null. Blanks around a display, a description or a unit make no difference, and a blank one is none. A range is compared by its bounds, and without a min it starts at 0; after and before are compared as texts, which puts dates of the same form in the order of time. What the codes do not name is not compared. DrefCompatibility.isCompatible(changes) and isDomainCompatible(changes) answer true when every change is NON_BREAKING.",
     "severities": [
       "BREAKING",
-      "NON_BREAKING"
+      "NON_BREAKING",
+      "UNKNOWN"
     ],
-    "breakingExamples": [
-      "removing a model or property",
-      "adding a required property",
-      "changing a property's type, list flag, key flag, or authority",
-      "tightening a blocking rule or raising sensitivity",
-      "shortening ttl, lowering count.max, or raising count.min",
-      "removing or renaming an existing relation name or mapsFrom entry",
-      "changing a model's scope or authority"
+    "changes": [
+      {
+        "code": "modelRemoved",
+        "severity": "BREAKING",
+        "description": "A model is removed."
+      },
+      {
+        "code": "modelAdded",
+        "severity": "NON_BREAKING",
+        "description": "A model is added."
+      },
+      {
+        "code": "modelScopeChanged",
+        "severity": "BREAKING",
+        "description": "A model's scope changes."
+      },
+      {
+        "code": "modelAuthorityChanged",
+        "severity": "BREAKING",
+        "description": "A model's authority changes."
+      },
+      {
+        "code": "ttlShortened",
+        "severity": "BREAKING",
+        "description": "A model's ttl is shorter, or set where there was none."
+      },
+      {
+        "code": "ttlLengthened",
+        "severity": "NON_BREAKING",
+        "description": "A model's ttl is longer, or removed."
+      },
+      {
+        "code": "countMinRaised",
+        "severity": "BREAKING",
+        "description": "A model's count.min is raised."
+      },
+      {
+        "code": "countMinLowered",
+        "severity": "NON_BREAKING",
+        "description": "A model's count.min is lowered."
+      },
+      {
+        "code": "countMaxLowered",
+        "severity": "BREAKING",
+        "description": "A model's count.max is lowered, or set where there was none."
+      },
+      {
+        "code": "countMaxRaised",
+        "severity": "NON_BREAKING",
+        "description": "A model's count.max is raised, or removed."
+      },
+      {
+        "code": "modelMadeEphemeral",
+        "severity": "BREAKING",
+        "description": "A model becomes ephemeral."
+      },
+      {
+        "code": "modelMadeDurable",
+        "severity": "NON_BREAKING",
+        "description": "A model becomes durable."
+      },
+      {
+        "code": "modelDeprecated",
+        "severity": "NON_BREAKING",
+        "description": "A model is deprecated."
+      },
+      {
+        "code": "modelUndeprecated",
+        "severity": "NON_BREAKING",
+        "description": "A model is no longer deprecated."
+      },
+      {
+        "code": "modelDisplayChanged",
+        "severity": "NON_BREAKING",
+        "description": "A model's display changes."
+      },
+      {
+        "code": "modelDescriptionChanged",
+        "severity": "NON_BREAKING",
+        "description": "A model's description changes."
+      },
+      {
+        "code": "mappingRemoved",
+        "severity": "BREAKING",
+        "description": "A mapping is removed."
+      },
+      {
+        "code": "mappingAdded",
+        "severity": "NON_BREAKING",
+        "description": "A mapping is added."
+      },
+      {
+        "code": "propertyRemoved",
+        "severity": "BREAKING",
+        "description": "A property is removed."
+      },
+      {
+        "code": "requiredPropertyAdded",
+        "severity": "BREAKING",
+        "description": "A required property is added."
+      },
+      {
+        "code": "propertyAdded",
+        "severity": "NON_BREAKING",
+        "description": "A property that is not required is added."
+      },
+      {
+        "code": "propertyTypeChanged",
+        "severity": "BREAKING",
+        "description": "The type of a property's values changes."
+      },
+      {
+        "code": "propertyReferenceChanged",
+        "severity": "BREAKING",
+        "description": "The model a '#Model' property refers to changes."
+      },
+      {
+        "code": "propertyEmbeddedValueChanged",
+        "severity": "BREAKING",
+        "description": "The model an '@ValueModel' property holds changes."
+      },
+      {
+        "code": "propertyListChanged",
+        "severity": "BREAKING",
+        "description": "A property's list changes."
+      },
+      {
+        "code": "propertyKeyChanged",
+        "severity": "BREAKING",
+        "description": "A property's key changes."
+      },
+      {
+        "code": "propertyMadeRequired",
+        "severity": "BREAKING",
+        "description": "A property becomes required."
+      },
+      {
+        "code": "propertyMadeOptional",
+        "severity": "NON_BREAKING",
+        "description": "A property becomes optional."
+      },
+      {
+        "code": "propertyMadeImmutable",
+        "severity": "BREAKING",
+        "description": "A property becomes immutable."
+      },
+      {
+        "code": "propertyMadeMutable",
+        "severity": "NON_BREAKING",
+        "description": "A property becomes mutable."
+      },
+      {
+        "code": "propertyAuthorityChanged",
+        "severity": "BREAKING",
+        "description": "A property's effective authority changes."
+      },
+      {
+        "code": "propertyMadeEphemeral",
+        "severity": "BREAKING",
+        "description": "A property becomes ephemeral."
+      },
+      {
+        "code": "propertyMadeDurable",
+        "severity": [
+          "BREAKING",
+          "NON_BREAKING"
+        ],
+        "description": "A property becomes durable. BREAKING when it is required and other properties of the model were already stored."
+      },
+      {
+        "code": "sensitivityTightened",
+        "severity": "BREAKING",
+        "description": "A property's own sensitivity is higher."
+      },
+      {
+        "code": "sensitivityRelaxed",
+        "severity": "NON_BREAKING",
+        "description": "A property's own sensitivity is lower."
+      },
+      {
+        "code": "propertyDeprecated",
+        "severity": "NON_BREAKING",
+        "description": "A property is deprecated."
+      },
+      {
+        "code": "propertyUndeprecated",
+        "severity": "NON_BREAKING",
+        "description": "A property is no longer deprecated."
+      },
+      {
+        "code": "propertyUnitChanged",
+        "severity": "NON_BREAKING",
+        "description": "A property's unit changes."
+      },
+      {
+        "code": "relationRemoved",
+        "severity": "BREAKING",
+        "description": "relation.as is removed."
+      },
+      {
+        "code": "relationRenamed",
+        "severity": "BREAKING",
+        "description": "relation.as is renamed."
+      },
+      {
+        "code": "relationAdded",
+        "severity": "NON_BREAKING",
+        "description": "relation.as is added."
+      },
+      {
+        "code": "inverseRelationRemoved",
+        "severity": "BREAKING",
+        "description": "relation.inverse is removed."
+      },
+      {
+        "code": "inverseRelationRenamed",
+        "severity": "BREAKING",
+        "description": "relation.inverse is renamed."
+      },
+      {
+        "code": "inverseRelationAdded",
+        "severity": "NON_BREAKING",
+        "description": "relation.inverse is added."
+      },
+      {
+        "code": "ruleAdded",
+        "severity": [
+          "BREAKING",
+          "NON_BREAKING"
+        ],
+        "description": "A rule is added. BREAKING with the severity error, NON_BREAKING with warn."
+      },
+      {
+        "code": "ruleRemoved",
+        "severity": "NON_BREAKING",
+        "description": "A rule is removed."
+      },
+      {
+        "code": "rulePromotedToError",
+        "severity": "BREAKING",
+        "description": "A rule goes from warn to error."
+      },
+      {
+        "code": "ruleDemotedToWarn",
+        "severity": "NON_BREAKING",
+        "description": "A rule goes from error to warn."
+      },
+      {
+        "code": "ruleTightened",
+        "severity": "BREAKING",
+        "description": "The parameter of a rule that is now an error accepts less, or cannot be compared."
+      },
+      {
+        "code": "ruleRelaxed",
+        "severity": "NON_BREAKING",
+        "description": "The parameter of a rule that is now an error accepts all it did."
+      },
+      {
+        "code": "ruleChanged",
+        "severity": "NON_BREAKING",
+        "description": "The parameter of a rule that is now a warn changes."
+      },
+      {
+        "code": "extensionChanged",
+        "severity": "UNKNOWN",
+        "description": "An extension is added, removed or changed on the domain, a model or a property. The change has its key as extension."
+      }
     ],
-    "nonBreakingExamples": [
-      "adding an optional property",
-      "adding enum values or relaxing rules",
-      "deprecating a model or property",
-      "updating descriptions, display, or unit",
-      "lengthening ttl or widening count",
-      "adding a new relation or mapsFrom entry"
-    ]
+    "judges": "A caller who knows an extension can judge its changes: the third argument of the comparison gives, by key, a function that receives the block before and after, one of them missing when it was added or removed, and answers BREAKING or NON_BREAKING. After any other answer the change stays UNKNOWN."
   },
   "mappings": {
     "definition": {
@@ -467,7 +1121,7 @@
         "to": {
           "type": "string",
           "required": false,
-          "description": "Target property name; defaults to `from` (1:1 copy) when omitted, and is required when `from` is an array."
+          "description": "Target property name, or a path into an embedded value ('address.city'); defaults to `from` (1:1 copy) when omitted, and is required when `from` is an array."
         },
         "transform": {
           "type": "array",
@@ -477,10 +1131,10 @@
       }
     },
     "runtime": {
-      "description": "The mapper is pure: for each field it reads the source property (or, for an array `from`, assembles the array of present source values), runs the transform chain left to right, and writes the result to the target property. It performs no validation of the incoming object — validating it against its own model document is the caller's responsibility. The mapper is aware of the domain it is importing into: a formatDate step is parameterized only by its SOURCE format ('unix' or a dref token pattern), and the output format is resolved from the domain's defaults.formats for that field type, else the ISO standard; named 'iso8601' outputs that value kind's ISO pattern, while 'epoch'/'epochMillis' output whole-number Unix seconds or milliseconds. Custom transforms resolve at runtime (Java: Function<Object,Object> lambda; TypeScript: resolver callback)."
+      "description": "The mapper is pure: it never changes the payload. For each field, in the order of `fields`, it reads the source property (or, for an array `from`, assembles the array of present source values), runs the transform chain left to right, and writes the result to the target property. A target inside an embedded value creates the value when the first of its properties is written and leaves its other properties as they are; anything there that is not an object is replaced, and a null result is not written inside a value. A mapper that is not given the target model takes every target as the whole name of a property. A transform that cannot be applied to a value leaves it as it came, also when its result would be too large for a Number. The mapper performs no validation of the incoming object — validating it against its own model document is the caller's responsibility. Only a payload that is no object gives no record, but one 'required' error with the mapping's name as its field. The mapper is aware of the domain it is importing into: a formatDate step is parameterized only by its SOURCE format ('unix' or a dref token pattern), and the output format is resolved from the domain's defaults.formats for that field type (dateTime for a property that is no Date, Time or DateTime), else the ISO standard; named 'iso8601' outputs that value kind's ISO pattern, while 'epoch'/'epochMillis' output whole-number Unix seconds or milliseconds. Custom transforms resolve at runtime (Java: Function<Object,Object> lambda; TypeScript: resolver callback)."
     },
     "validation": {
-      "unknownMappingTarget": "In DRef 1.1.0, validateModel and validateDomain verify that every field mapping in a model's mapsFrom array targets a property declared on that model. Any target not found on the model is reported as an error with rule 'unknownMappingTarget' on field 'mapsFrom.<mappingName>'."
+      "unknownMappingTarget": "Since DRef 1.1.0, validateModel and validateDomain verify that every field mapping in a model's mapsFrom array targets a property declared on that model, or inside a value it holds. Any other target is reported as an error with rule 'unknownMappingTarget' on field 'mapsFrom.<mappingName>'."
     }
   },
   "transformations": {
@@ -498,7 +1152,7 @@
       "trim": {
         "type": "flag",
         "requiresParameter": false,
-        "description": "Strips leading and trailing whitespace"
+        "description": "Removes the blanks at both ends: spaces, no-break spaces, tabs and line breaks"
       },
       "prefix": {
         "type": "string",
@@ -527,7 +1181,7 @@
       "replace": {
         "type": "object",
         "requiresParameter": true,
-        "description": "Replaces all occurrences: { pattern, replacement }",
+        "description": "Replaces every occurrence of the text 'pattern', which is not a regular expression, by the text 'replacement': { pattern, replacement? }. Without 'replacement' it removes them",
         "example": {
           "pattern": "-",
           "replacement": "_"
@@ -536,7 +1190,7 @@
       "substring": {
         "type": "object",
         "requiresParameter": true,
-        "description": "Extracts a range: { start, end? }",
+        "description": "Keeps the characters from position 'start', 0 being the first, up to position 'end', which is not kept: { start?, end? }. Without 'start' it keeps them from the first, without 'end' up to the last; where there are none, the result is an empty text. Positions count UTF-16 units, so an emoji counts for two",
         "example": {
           "start": 0,
           "end": 8
@@ -545,7 +1199,7 @@
       "join": {
         "type": "string",
         "requiresParameter": true,
-        "description": "Joins the array of a multi-field 'from' into a string separated by the parameter; null/undefined entries are skipped",
+        "description": "Joins the elements of a list, usually that of a multi-field 'from', into a text, separated by the parameter; null elements are skipped. A list that holds a list or an object stays as it came",
         "example": " "
       }
     },
@@ -559,7 +1213,7 @@
       "divide": {
         "type": "number",
         "requiresParameter": true,
-        "description": "Divides the number by the parameter",
+        "description": "Divides the number by the parameter; by 0, the number stays as it came",
         "example": 100
       },
       "abs": {
@@ -570,12 +1224,12 @@
       "round": {
         "type": "flag",
         "requiresParameter": false,
-        "description": "Rounds to the nearest integer"
+        "description": "Rounds to the nearest whole number, a half upwards: 2.5 gives 3 and -2.5 gives -2"
       },
       "roundTo": {
         "type": "integer",
         "requiresParameter": true,
-        "description": "Rounds to the given number of decimals",
+        "description": "Rounds to the given number of decimals, a half upwards: the number times 10 to that power is rounded, then divided again",
         "example": 2
       }
     },
@@ -583,24 +1237,24 @@
       "toNumber": {
         "type": "flag",
         "requiresParameter": false,
-        "description": "Coerces to a number when possible"
+        "description": "Reads a decimal number written as text, such as 12, -3.5 or 1e3, with or without blanks around it; true gives 1 and false gives 0"
       },
       "toString": {
         "type": "flag",
         "requiresParameter": false,
-        "description": "Coerces to a string"
+        "description": "Writes a number as text, in plain digits, without an exponent, and without a fraction when it is whole; true and false are written as such"
       },
       "toBoolean": {
         "type": "flag",
         "requiresParameter": false,
-        "description": "Coerces to a boolean (true/1/yes, false/0/no)"
+        "description": "Reads 'true', '1' and 'yes' as true, 'false', '0' and 'no' as false, in capitals or not, with or without blanks around them; a number is true unless it is 0"
       }
     },
     "TEMPORAL": {
       "formatDate": {
         "type": "string",
         "requiresParameter": true,
-        "description": "Formats a date/time value into the target model's format. The parameter is the SOURCE format: 'unix' (epoch seconds or milliseconds) or a dref token pattern to parse a string from; blank treats numbers as unix and strings as ISO. The output format is resolved from the domain's defaults.formats for that field type, else the ISO standard; named 'iso8601' outputs that value kind's ISO pattern, while 'epoch'/'epochMillis' output whole-number Unix seconds or milliseconds.",
+        "description": "Formats a date/time into the target model's format. The parameter is the SOURCE format: 'unix', or a dref token pattern to read a text with. A number is always read as unix: seconds, or milliseconds beyond 10000000000. A text of digits is read as unix when the parameter is 'unix' or blank, and any other text, when it is blank, as the ISO form of a DateTime. In a token pattern each token stands once at most and is exactly its digits. A text that is not in the source format or names a day or a time that does not exist stays as it came, and so does a number that leads outside the years 0000 to 9999 where a text is to be written. The output format is resolved from the domain's defaults.formats for that field type (dateTime for a property that is no Date, Time or DateTime), else the ISO standard; named 'iso8601' outputs that value kind's ISO pattern, while 'epoch'/'epochMillis' output whole-number Unix seconds or milliseconds. The result is written to the second",
         "example": "unix"
       }
     },
@@ -608,7 +1262,7 @@
       "default": {
         "type": "any",
         "requiresParameter": true,
-        "description": "Returns the parameter when the value is null or blank",
+        "description": "Gives the parameter when the value is null or a text of blanks",
         "example": "unknown"
       },
       "constant": {

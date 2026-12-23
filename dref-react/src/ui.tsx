@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState } from 'r
 import { createPortal } from 'react-dom';
 import type { DragEvent, KeyboardEvent, ReactNode } from 'react';
 import type { ParamKind } from './catalog.js';
+import type { ComposerLabels } from './labels.js';
 
 export const cx = (...parts: (string | undefined | false | null)[]): string => parts.filter(Boolean).join(' ');
 
@@ -121,8 +122,9 @@ export function Tip({ label, children, delay = 120, touchDelay = 500 }: { label:
     };
   }, [pos]);
 
+  // A scroll hides it while the mouse stays: the next move over the host brings it back
   return (
-    <span ref={hostRef} className="dc-tip-host" onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} onTouchStart={showTouch} onTouchEnd={cancelTouch} onTouchCancel={cancelTouch} aria-describedby={pos ? tipId : undefined}>
+    <span ref={hostRef} className="dc-tip-host" onMouseEnter={show} onMouseMove={pos ? undefined : show} onMouseLeave={hide} onFocus={show} onBlur={hide} onTouchStart={showTouch} onTouchEnd={cancelTouch} onTouchCancel={cancelTouch} aria-describedby={pos ? tipId : undefined}>
       {children}
       {pos &&
         createPortal(
@@ -312,7 +314,7 @@ export function Select({ editable, value, options, onChange, small, mono, ariaLa
   const said = title ?? norm.find((o) => o.value === (value ?? ''))?.title;
   if (!editable) {
     const hit = norm.find((o) => o.value === (value ?? ''));
-    return <span className={cx('dc-value', mono && 'dc-mono', !value && 'dc-muted')} title={said}>{hit?.label ?? value ?? '—'}</span>;
+    return <span className={cx('dc-value', mono && 'dc-mono', !value && 'dc-muted')} title={said}>{(hit?.label ?? value) || '—'}</span>;
   }
   const groups: { group?: string; items: typeof norm }[] = [];
   for (const o of norm) {
@@ -549,15 +551,15 @@ export function parseParam(kind: ParamKind | undefined, raw: string, allowRef: b
   }
 }
 
-export function paramPlaceholder(kind: ParamKind | undefined): string {
+export function paramPlaceholder(kind: ParamKind | undefined, labels: ComposerLabels): string {
   switch (kind) {
-    case 'number': return 'e.g. 0';
-    case 'integer': return 'e.g. 3';
-    case 'range': return 'min..max, e.g. 1..10';
+    case 'number': return labels.paramNumber;
+    case 'integer': return labels.paramInteger;
+    case 'range': return labels.paramRange;
     case 'enum-list':
-    case 'string-list': return 'a, b, c';
+    case 'string-list': return labels.paramList;
     case 'json': return '{ … }';
-    default: return 'value';
+    default: return labels.paramValue;
   }
 }
 
@@ -568,7 +570,7 @@ export function ParamInput({ kind, value, onChange, allowRef, placeholder, title
       format={(v) => formatParam(kind, v)}
       parse={(raw) => parseParam(kind, raw, !!allowRef)}
       onCommit={onChange}
-      placeholder={placeholder ?? paramPlaceholder(kind)}
+      placeholder={placeholder}
       title={title}
     />
   );

@@ -4,7 +4,16 @@ import dev.regl.Range;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
+/**
+ * One model of a domain: its properties and what is declared about the whole.
+ *
+ * <p>{@code ephemeral} is {@code null} when the model does not say it, and {@code authorityDeclared} tells an
+ * {@code authority} that was given from the default: a model whose instances are embedded in others may declare
+ * neither (specification §3.1.1). What counts for a record is {@link #isEphemeral()} and {@link #authority()}.
+ */
 public record DomainModel(
     String name,
     ModelAuthority authority,
@@ -15,12 +24,27 @@ public record DomainModel(
     List<Property> properties,
     String description,
     String display,
-    boolean deprecated
+    boolean deprecated,
+    Boolean ephemeral,
+    Map<String, Object> extensions,
+    boolean authorityDeclared
 ) {
     public DomainModel {
-        if (authority == null) authority = ModelAuthority.INTERNAL;
+        if (authority == null) {
+            authority = ModelAuthority.INTERNAL;
+            authorityDeclared = false;
+        }
         mapsFrom = mapsFrom == null ? List.of() : List.copyOf(mapsFrom);
         properties = properties == null ? List.of() : List.copyOf(properties);
+        extensions = Extensions.copyOf(extensions);
+    }
+
+    /** Convenience constructor matching DRef 1.1 (without ephemeral or extensions). */
+    public DomainModel(String name, ModelAuthority authority, String ttl, Range count,
+                       String scope, List<MappingDefinition> mapsFrom, List<Property> properties,
+                       String description, String display, boolean deprecated) {
+        this(name, authority, ttl, count, scope, mapsFrom, properties, description, display, deprecated,
+                null, Map.of(), true);
     }
 
     /**
@@ -83,10 +107,24 @@ public record DomainModel(
         return !isImmutable();
     }
 
+    /** Whether what this model declares is never stored, unless a property says otherwise (specification §3.3). */
+    public boolean isEphemeral() {
+        return Boolean.TRUE.equals(ephemeral);
+    }
+
+    /**
+     * This model as its records are stored: without the properties that are ephemeral. A stored record is
+     * checked against it, so nothing asks for what was never stored.
+     */
+    public DomainModel durable() {
+        List<Property> stored = properties.stream().filter(p -> !p.effectiveEphemeral(this)).toList();
+        return stored.size() == properties.size() ? this : withProperties(stored);
+    }
+
     /** Looks up a property by exact name, or returns {@code null}. */
     public Property property(String propertyName) {
         for (Property p : properties) {
-            if (p.name().equals(propertyName)) return p;
+            if (Objects.equals(p.name(), propertyName)) return p;
         }
         return null;
     }
@@ -99,19 +137,27 @@ public record DomainModel(
         return null;
     }
 
+    /** This model with other properties. */
+    DomainModel withProperties(List<Property> others) {
+        return new DomainModel(name, authority, ttl, count, scope, mapsFrom, others,
+                description, display, deprecated, ephemeral, extensions, authorityDeclared);
+    }
+
     public static Builder builder(String name) {
         return new Builder(name);
     }
 
     public static class Builder {
         private final String name;
-        private ModelAuthority authority = ModelAuthority.INTERNAL;
+        private ModelAuthority authority = null;
         private String ttl = null;
         private Range count = null;
         private String scope = null;
         private String description = null;
         private String display = null;
         private boolean deprecated = false;
+        private Boolean ephemeral = null;
+        private Map<String, Object> extensions = Map.of();
         private final List<MappingDefinition> mapsFrom = new ArrayList<>();
         private final List<Property> properties = new ArrayList<>();
 
@@ -126,11 +172,15 @@ public record DomainModel(
         public Builder description(String description) { this.description = description; return this; }
         public Builder display(String display) { this.display = display; return this; }
         public Builder deprecated(boolean deprecated) { this.deprecated = deprecated; return this; }
+        public Builder ephemeral(Boolean ephemeral) { this.ephemeral = ephemeral; return this; }
+        public Builder extensions(Map<String, Object> extensions) { this.extensions = Extensions.copyOf(extensions); return this; }
+        public Builder extension(String key, Object value) { this.extensions = Extensions.with(extensions, key, value); return this; }
         public Builder map(MappingDefinition mapping) { this.mapsFrom.add(mapping); return this; }
         public Builder property(Property property) { this.properties.add(property); return this; }
 
         public DomainModel build() {
-            return new DomainModel(name, authority, ttl, count, scope, mapsFrom, properties, description, display, deprecated);
+            return new DomainModel(name, authority, ttl, count, scope, mapsFrom, properties,
+                    description, display, deprecated, ephemeral, extensions, true);
         }
     }
 }

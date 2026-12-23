@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "updatedAt": "2026-09-22T12:00:00Z",
+  "updatedAt": "2026-12-23T00:00:00Z",
   "categories": {
     "STRING": [
       {
@@ -22,7 +22,7 @@
         "name": "Trim Whitespace",
         "parameterType": null,
         "requiresParameter": false,
-        "description": "Strips leading and trailing whitespace"
+        "description": "Removes the blanks at both ends: spaces, no-break spaces, tabs and line breaks"
       },
       {
         "id": "prefix",
@@ -61,7 +61,7 @@
         "name": "Replace All",
         "parameterType": "object",
         "requiresParameter": true,
-        "description": "Replaces all occurrences: { pattern, replacement }",
+        "description": "Replaces every occurrence of the text 'pattern', which is not a regular expression, by the text 'replacement': { pattern, replacement? }. Without 'replacement' it removes them",
         "example": {
           "pattern": "-",
           "replacement": "_"
@@ -72,7 +72,7 @@
         "name": "Substring",
         "parameterType": "object",
         "requiresParameter": true,
-        "description": "Extracts a range: { start, end? }",
+        "description": "Keeps the characters from position 'start', 0 being the first, up to position 'end', which is not kept: { start?, end? }. Without 'start' it keeps them from the first, without 'end' up to the last; where there are none, the result is an empty text. Positions count UTF-16 units, so an emoji counts for two",
         "example": {
           "start": 0,
           "end": 8
@@ -83,7 +83,7 @@
         "name": "Join Array",
         "parameterType": "string",
         "requiresParameter": true,
-        "description": "Joins the array of a multi-field 'from' into a string separated by the parameter; null/undefined entries are skipped",
+        "description": "Joins the elements of a list, usually that of a multi-field 'from', into a text, separated by the parameter; null elements are skipped. A list that holds a list or an object stays as it came",
         "example": " "
       }
     ],
@@ -101,7 +101,7 @@
         "name": "Divide",
         "parameterType": "number",
         "requiresParameter": true,
-        "description": "Divides the number by the parameter",
+        "description": "Divides the number by the parameter; by 0, the number stays as it came",
         "example": 100
       },
       {
@@ -116,14 +116,14 @@
         "name": "Round",
         "parameterType": null,
         "requiresParameter": false,
-        "description": "Rounds to the nearest integer"
+        "description": "Rounds to the nearest whole number, a half upwards: 2.5 gives 3 and -2.5 gives -2"
       },
       {
         "id": "roundTo",
         "name": "Round To Decimals",
         "parameterType": "integer",
         "requiresParameter": true,
-        "description": "Rounds to the given number of decimals",
+        "description": "Rounds to the given number of decimals, a half upwards: the number times 10 to that power is rounded, then divided again",
         "example": 2
       }
     ],
@@ -133,21 +133,21 @@
         "name": "To Number",
         "parameterType": null,
         "requiresParameter": false,
-        "description": "Coerces to a number when possible"
+        "description": "Reads a decimal number written as text, such as 12, -3.5 or 1e3, with or without blanks around it; true gives 1 and false gives 0"
       },
       {
         "id": "toString",
         "name": "To String",
         "parameterType": null,
         "requiresParameter": false,
-        "description": "Coerces to a string"
+        "description": "Writes a number as text, in plain digits, without an exponent, and without a fraction when it is whole; true and false are written as such"
       },
       {
         "id": "toBoolean",
         "name": "To Boolean",
         "parameterType": null,
         "requiresParameter": false,
-        "description": "Coerces to a boolean (true/1/yes, false/0/no)"
+        "description": "Reads 'true', '1' and 'yes' as true, 'false', '0' and 'no' as false, in capitals or not, with or without blanks around them; a number is true unless it is 0"
       }
     ],
     "TEMPORAL": [
@@ -156,7 +156,7 @@
         "name": "Format Date/Time",
         "parameterType": "string",
         "requiresParameter": true,
-        "description": "Formats a date/time into the target model's format. The parameter is the SOURCE format: 'unix' (epoch seconds/millis) or a dref token pattern to parse a string from; blank = numbers as unix, strings as ISO. The output format is resolved from the domain's defaults.formats for that field type, else the ISO standard; named 'iso8601' outputs that value kind's ISO pattern, while 'epoch'/'epochMillis' outputs whole-number Unix seconds or milliseconds.",
+        "description": "Formats a date/time into the target model's format. The parameter is the SOURCE format: 'unix', or a dref token pattern to read a text with. A number is always read as unix: seconds, or milliseconds beyond 10000000000. A text of digits is read as unix when the parameter is 'unix' or blank, and any other text, when it is blank, as the ISO form of a DateTime. In a token pattern each token stands once at most and is exactly its digits. A text that is not in the source format or names a day or a time that does not exist stays as it came, and so does a number that leads outside the years 0000 to 9999 where a text is to be written. The output format is resolved from the domain's defaults.formats for that field type (dateTime for a property that is no Date, Time or DateTime), else the ISO standard; named 'iso8601' outputs that value kind's ISO pattern, while 'epoch'/'epochMillis' output whole-number Unix seconds or milliseconds. The result is written to the second",
         "example": "unix"
       }
     ],
@@ -166,7 +166,7 @@
         "name": "Default Value",
         "parameterType": "any",
         "requiresParameter": true,
-        "description": "Returns the parameter when the value is null or blank",
+        "description": "Gives the parameter when the value is null or a text of blanks",
         "example": "unknown"
       },
       {

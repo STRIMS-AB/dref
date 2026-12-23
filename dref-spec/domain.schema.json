@@ -28,7 +28,7 @@
       "properties": {
         "formats": {
           "type": "object",
-          "description": "Format conventions for the Date, Time, and DateTime field types across all models in this domain. Each slot is a dref token pattern (YYYY MM DD HH mm ss), the named form 'iso8601' (that value kind's ISO-8601 representation), or the named epoch forms 'epoch' (Unix seconds) and 'epochMillis' (Unix milliseconds) whose values are whole numbers rather than strings. A DateTime in the ISO form (YYYY-MM-DDTHH:mm:ssZ) may carry a fraction of a second after its seconds, one to nine digits.",
+          "description": "Format conventions for the Date, Time, and DateTime field types across all models in this domain. Each slot is a dref token pattern (the tokens are YYYY MM DD HH mm ss, any other character stands for itself), the named form 'iso8601' (that value kind's ISO-8601 representation), or the named epoch forms 'epoch' (Unix seconds) and 'epochMillis' (Unix milliseconds) whose values are whole numbers rather than strings. A DateTime in the ISO form (YYYY-MM-DDTHH:mm:ssZ) may carry a fraction of a second after its seconds, one to nine digits.",
           "additionalProperties": false,
           "properties": {
             "date": {
@@ -47,7 +47,10 @@
         },
         "fields": {
           "type": "object",
-          "description": "Domain field types: named, reusable field definitions referenced from a property's 'type' (e.g. 'orderStatus'). A field type expands to its base builtin type, list flag and rules; rules declared on the property compose additively after the field type's own. Names are plain identifiers (no '#' prefix — that space is reserved for model references) and must not shadow a builtin.",
+          "description": "Domain field types: named, reusable field definitions referenced from a property's 'type' (e.g. 'orderStatus'). A field type expands to its base builtin type, list flag and rules; rules declared on the property compose additively after the field type's own. Names are plain identifiers (the '#' and '@' prefixes are reserved for model references and embedded values) and must not shadow a builtin.",
+          "propertyNames": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
+          },
           "additionalProperties": {
             "type": "object",
             "required": ["type"],
@@ -131,11 +134,15 @@
           },
           "display": {
             "type": "string",
-            "description": "Human-readable label for an instance: a property name (e.g. 'name') or a template with '{property}' tokens (e.g. '{firstName} {lastName}')."
+            "description": "The label of an instance: a text with property names in braces (e.g. '{firstName} {lastName}'), or a property name alone (e.g. 'name'). The name may be a path into an embedded value ('{address.city}')."
           },
           "deprecated": {
             "type": "boolean",
             "description": "Whether this model is deprecated and superseded during non-breaking evolution."
+          },
+          "ephemeral": {
+            "type": "boolean",
+            "description": "True when instances live in memory or on the wire only and are never stored. Properties follow their model unless they say otherwise (defaults to false). Not permitted on a model used as an embedded value."
           },
           "scope": {
             "type": "string",
@@ -144,7 +151,7 @@
           },
           "authority": {
             "enum": ["client", "internal", "external"],
-            "description": "Model-level authority: the originating source of truth / owner of the record. Defaults to internal when omitted; properties without their own authority inherit it."
+            "description": "Model-level authority: the originating source of truth / owner of the record. Defaults to internal when omitted; properties without their own authority inherit it. Not permitted on a model used as an embedded value."
           },
           "ttl": {
             "type": "string",
@@ -219,7 +226,7 @@
                           },
                           "to": {
                             "type": "string",
-                            "description": "Target property name. Defaults to 'from' (1:1 copy) when omitted; required for a multi-field 'from'."
+                            "description": "Target property name, or a path into an embedded value ('address.city'). Defaults to 'from' (1:1 copy) when omitted; required for a multi-field 'from'."
                           },
                           "transform": {
                             "type": "array",
@@ -289,9 +296,12 @@
                     },
                     {
                       "pattern": "^#[A-Z][a-zA-Z0-9_]*$"
+                    },
+                    {
+                      "pattern": "^@[A-Z][a-zA-Z0-9_]*$"
                     }
                   ],
-                  "description": "Builtin field type (String, Number, Integer, Boolean, Date, DateTime, Time), a domain field type declared under defaults.fields, or a model reference '#Model' linking to another model's key property."
+                  "description": "Builtin field type (String, Number, Integer, Boolean, Date, DateTime, Time), a domain field type declared under defaults.fields, a model foreign-key reference '#Model', or an embedded value model '@ValueModel'."
                 },
                 "required": {
                   "type": "boolean"
@@ -309,14 +319,14 @@
                 "authority": {
                   "type": "string",
                   "enum": ["client", "internal", "external"],
-                  "description": "Principal permitted to set this property's value: 'client' (end users / frontend apps), 'internal' (core backend logic), 'external' (third-party ingest or sync). Omitted properties inherit the model-level authority."
+                  "description": "Principal permitted to set this property's value: 'client' (end users / frontend apps), 'internal' (core backend logic), 'external' (third-party ingest or sync). Omitted properties inherit the model-level authority. Not permitted inside an embedded value, which is written whole under the authority of the property that holds it."
                 },
                 "description": {
                   "type": "string"
                 },
                 "searchable": {
                   "type": "boolean",
-                  "description": "Whether this property should be indexed for text search. Defaults to true for non-secret String properties (and field types whose base is String), false otherwise."
+                  "description": "Whether this property should be indexed for text search. Defaults to true for non-secret, non-reference, non-embedded String properties (and field types whose base is String), false otherwise."
                 },
                 "sensitivity": {
                   "$ref": "#/definitions/sensitivity"
@@ -329,9 +339,16 @@
                   "type": "boolean",
                   "description": "Whether this property is deprecated."
                 },
+                "ephemeral": {
+                  "type": "boolean",
+                  "description": "True when this property lives in memory or on the wire only and is never stored. Omitted properties follow their model. Not permitted inside an embedded value, nor on a key property unless the whole model is ephemeral."
+                },
                 "relation": {
                   "$ref": "#/definitions/relation",
                   "description": "Optional navigation metadata for a '#Model' reference property (only permitted when 'type' begins with '#')."
+                },
+                "extensions": {
+                  "$ref": "#/definitions/extensions"
                 },
                 "rules": {
                   "type": "array",
@@ -341,16 +358,32 @@
                 }
               }
             }
+          },
+          "extensions": {
+            "$ref": "#/definitions/extensions"
           }
         }
       }
+    },
+    "extensions": {
+      "$ref": "#/definitions/extensions"
     }
   },
   "definitions": {
+    "extensions": {
+      "type": "object",
+      "description": "What a host keeps in the document for its own use: blocks by '<owner>.<name>' (e.g. 'acme.storage'), each an object. DRef carries it and says nothing about it. Keys that start with 'dref.' are reserved for the specification, which defines none so far.",
+      "propertyNames": {
+        "pattern": "^(?!dref\\.)[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+      },
+      "additionalProperties": {
+        "type": "object"
+      }
+    },
     "sensitivity": {
       "type": "string",
       "enum": ["public", "internal", "personal", "secret"],
-      "description": "Data sensitivity classification. Defaults to 'internal'. 'personal' marks personal data (e.g. GDPR/PII); 'secret' marks values that must never be indexed or exposed via exploration APIs."
+      "description": "Data sensitivity classification, from the least to the most sensitive. Defaults to 'internal'. 'personal' marks personal data (e.g. GDPR/PII); 'secret' marks values that must never be indexed or exposed via exploration APIs."
     },
     "relation": {
       "type": "object",
@@ -388,7 +421,7 @@
           "type": "string"
         },
         "param": {
-          "description": "The rule's parameter. A string of the form '$fieldName' is a cross-field reference resolved against the named sibling property's value during instance validation (skipped when that sibling is unset); see the specification's parameterReferences."
+          "description": "The rule's parameter. A string of the form '$fieldName' is a cross-field reference resolved against the named sibling property's value during instance validation (skipped when that sibling is unset or cannot be the rule's parameter); see the specification's parameterReferences."
         },
         "description": {
           "type": "string",

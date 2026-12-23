@@ -1,11 +1,24 @@
 package dev.dref;
 
 import dev.regl.Rule;
+import dev.regl.RuleEvaluator;
+import dev.regl.RuleEvaluators;
 import dev.regl.RuleType;
+import dev.regl.TargetType;
 import dev.regl.ValidationError;
 import dev.regl.ValidationResult;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZonedDateTime;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -146,7 +159,7 @@ public class DrefValidatorTest {
                 "defaults", Map.of(
                         "fields", Map.of(
                                 "EmailStr", Map.of(
-                                        "type", "string",
+                                        "type", "String",
                                         "rules", List.of(
                                                 Map.of("type", "email")
                                         )
@@ -358,5 +371,213 @@ public class DrefValidatorTest {
         assertThrows(java.time.format.DateTimeParseException.class, () -> Formats.ISO.parse(FieldType.DATETIME, "2026-11-30T09:15:00.Z"));
         // A DateTime whose format is a date alone is still read as a date
         assertEquals(java.time.LocalDate.of(2026, 11, 30), new Formats(null, null, "DD/MM/YYYY").parse(FieldType.DATETIME, "30/11/2026"));
+    }
+
+    // ------------------------------------------------------------------ the values of a record (§4.8, §5.3)
+
+    private static List<String> found(List<ValidationError> errors) {
+        return errors.stream().map(e -> e.field() + " " + e.rule()).toList();
+    }
+
+    @Test
+    void twoValuesAreEqualWhenTheyHoldTheSame() {
+        DomainModel price = DomainModel.builder("Price")
+                .property(Property.builder("id", FieldType.STRING).key(true).build())
+                .property(Property.builder("amount", FieldType.NUMBER).immutable().build())
+                .property(Property.builder("tiers", FieldType.NUMBER).list(true).immutable().build())
+                .property(Property.builder("source", FieldType.INFERRED).immutable().build())
+                .build();
+        Map<String, Object> source = new LinkedHashMap<>();
+        source.put("file", "a.csv");
+        source.put("line", 7);
+        Map<String, Object> previous = Map.of("id", "p", "amount", 10, "tiers", List.of(1, 2.50), "source", source);
+
+        Map<String, Object> turned = new LinkedHashMap<>();
+        turned.put("line", new BigDecimal("7.00"));
+        turned.put("file", "a.csv");
+        for (Map<String, Object> same : List.<Map<String, Object>>of(
+                Map.of("id", "p", "amount", 10.0, "tiers", List.of(1L, new BigDecimal("2.5")), "source", turned),
+                Map.of("id", "p", "amount", 10L, "tiers", new double[] {1, 2.5}, "source", source),
+                Map.of("id", "p", "amount", BigInteger.TEN, "tiers", new Object[] {(short) 1, 2.5f}, "source", source))) {
+            assertEquals(List.of(), found(DrefValidator.validateWrite(same, previous, price, null, ModelAuthority.INTERNAL).errors()));
+        }
+
+        source.put("note", null);
+        assertEquals(List.of("amount immutable", "tiers immutable", "source immutable"), found(DrefValidator.validateWrite(
+                Map.of("id", "p", "amount", 10.01, "tiers", List.of(2.5, 1), "source", turned),
+                previous, price, null, ModelAuthority.INTERNAL).errors()), "a list has an order, and a key that is null is there");
+    }
+
+    @Test
+    void uniqueFindsTheSameValueInAnotherClass() {
+        Property tiers = Property.builder("tiers", FieldType.NUMBER).list(true).addRule(new Rule(RuleType.UNIQUE)).build();
+        assertEquals(List.of("tiers unique"), found(DrefValidator.validateProperty(List.of(1, 2, 1.0), tiers).errors()));
+        assertEquals(List.of("tiers unique"), found(DrefValidator.validateProperty(new long[] {3, 3}, tiers).errors()));
+        assertTrue(DrefValidator.validateProperty(List.of(1, 2, 1.5), tiers).isValid());
+    }
+
+    @Test
+    void aParsedDateCountsAsItsText() {
+        DomainModel event = DomainModel.builder("Event")
+                .property(Property.builder("day", FieldType.DATE).immutable().addRule(new Rule(RuleType.AFTER, "2026-01-01")).build())
+                .property(Property.builder("opens", FieldType.TIME).immutable().build())
+                .property(Property.builder("at", FieldType.DATETIME).list(true).immutable().build())
+                .build();
+        Map<String, Object> parsed = Map.of(
+                "day", LocalDate.of(2026, 5, 1),
+                "opens", LocalTime.of(9, 15),
+                "at", List.of(LocalDateTime.of(2026, 5, 1, 9, 15), Instant.parse("2026-05-01T09:15:00.250Z"),
+                        OffsetDateTime.parse("2026-05-01T11:15:00+02:00"), ZonedDateTime.parse("2026-05-01T11:15:00+02:00[Europe/Stockholm]")));
+        Map<String, Object> written = Map.of(
+                "day", "2026-05-01",
+                "opens", "09:15:00",
+                "at", List.of("2026-05-01T09:15:00Z", "2026-05-01T09:15:00.250Z", "2026-05-01T09:15:00Z", "2026-05-01T09:15:00Z"));
+        for (Formats formats : new Formats[] {null, Formats.ISO}) {
+            assertEquals(List.of(), found(DrefValidator.validateInstance(parsed, event, formats).errors()));
+            assertEquals(List.of(), found(DrefValidator.validateWrite(parsed, written, event, formats, null).errors()), "nothing has changed");
+        }
+        assertEquals(List.of("day after"), found(DrefValidator.validateInstance(
+                Map.of("day", LocalDate.of(2025, 12, 31)), event).errors()));
+
+        // In the domain's own format; and a time is no date.
+        Formats swedish = new Formats("DD/MM/YYYY", null, "epoch");
+        assertEquals(List.of(), found(DrefValidator.validateWrite(
+                Map.of("day", LocalDate.of(2026, 5, 1)), Map.of("day", "01/05/2026"), event, swedish, null).errors().stream()
+                .filter(e -> !e.rule().equals("after")).toList()));
+        assertEquals(List.of("day type", "opens type", "at[0] format"), found(DrefValidator.validateInstance(Map.of(
+                "day", LocalTime.of(9, 15), "opens", LocalDate.of(2026, 5, 1), "at", List.of(Instant.EPOCH)), event, swedish).errors()));
+    }
+
+    /** An address as a class of Java holds it. */
+    public static class Address {
+        public final String city;
+        private final LocalDate since;
+
+        Address(String city, LocalDate since) {
+            this.city = city;
+            this.since = since;
+        }
+
+        public LocalDate getSince() { return since; }
+    }
+
+    @Test
+    void anObjectInARecordIsReadLikeAMap() {
+        DomainModel address = DomainModel.builder("Address")
+                .property(Property.builder("city", FieldType.STRING).required(true).immutable().build())
+                .property(Property.builder("since", FieldType.DATE).immutable().build())
+                .build();
+        DomainModel user = DomainModel.builder("User")
+                .property(Property.builder("id", FieldType.STRING).key(true).build())
+                .property(Property.embedded("home", address).immutable().build())
+                .property(Property.embedded("earlier", address).list(true).addRule(new Rule(RuleType.UNIQUE)).build())
+                .build();
+        LocalDate day = LocalDate.of(2026, 5, 1);
+        Map<String, Object> stored = Map.of("id", "u", "home", Map.of("city", "Malmö", "since", "2026-05-01"));
+
+        assertEquals(List.of(), found(DrefValidator.validateWrite(
+                Map.of("id", "u", "home", new Address("Malmö", day)), stored, user, null, null).errors()));
+        assertEquals(List.of("home immutable"), found(DrefValidator.validateWrite(
+                Map.of("id", "u", "home", new Address("Lund", day)), stored, user, null, null).errors()));
+        assertEquals(List.of("home.city required", "earlier unique", "earlier[2] type"), found(DrefValidator.validateInstance(Map.of(
+                "id", "u", "home", new Address(null, day),
+                "earlier", new Object[] {new Address("Lund", day), Map.of("since", "2026-05-01", "city", "Lund"), day}), user).errors()));
+    }
+
+    @Test
+    void whatIsNoRecordIsRequired() {
+        DomainModel user = DomainModel.builder("User").property(Property.builder("id", FieldType.STRING).key(true).build()).build();
+        for (Object none : new Object[] {null, "u-1", 7, List.of(Map.of("id", "u")), LocalDate.EPOCH, FieldType.STRING}) {
+            assertEquals(List.of("User required"), found(DrefValidator.validateInstance(none, user).errors()), String.valueOf(none));
+            assertEquals(List.of("User required"), found(DrefValidator.validateWrite(none, user, ModelAuthority.CLIENT).errors()));
+        }
+        assertEquals("Instance must be an object, but got LIST.",
+                DrefValidator.validateInstance((Object) List.of(), user).errors().get(0).message());
+    }
+
+    @Test
+    void whatIsWrongIsSaidOnceWhereItIs() {
+        DomainModel post = DomainModel.builder("Post")
+                .property(Property.builder("title", FieldType.STRING).required(true)
+                        .addRule(new Rule(RuleType.NOT_EMPTY)).addRule(new Rule(RuleType.TRIMMED)).addRule(new Rule(RuleType.MIN_LENGTH, 3)).build())
+                .property(Property.builder("tags", FieldType.STRING).list(true).addRule(new Rule(RuleType.LOWERCASE)).build())
+                .property(Property.builder("summary", FieldType.STRING).addRule(new Rule(RuleType.NOT_NULL, null, true)).build())
+                .build();
+        ValidationResult result = DrefValidator.validateInstance(Map.of("title", "", "tags", Arrays.asList("a", "B", null)), post);
+        assertEquals(List.of("title required", "tags[1] lowercase", "tags[2] type"), found(result.errors()));
+        assertEquals(List.of("summary notNull"), found(result.warnings()));
+        assertEquals("Value must be of type STRING, but got null.", result.errors().get(2).message());
+
+        assertEquals(List.of("title trimmed", "title minLength"), found(DrefValidator.validateInstance(Map.of("title", " a"), post).errors()));
+        assertEquals(List.of("title type"), found(DrefValidator.validateInstance(Map.of("title", 5), post).errors()));
+    }
+
+    // ------------------------------------------------------------------ parameters (§4.3, §4.7)
+
+    @Test
+    void aParameterMayBeAnyNumberOfJava() {
+        for (Number three : new Number[] {3, 3L, 3.0, new BigDecimal("3"), BigInteger.valueOf(3)}) {
+            Property name = Property.builder("name", FieldType.STRING).addRule(new Rule(RuleType.MAX_LENGTH, three)).build();
+            assertTrue(DrefValidator.validateProperty("abc", name).isValid(), three.getClass().getSimpleName());
+            assertFalse(DrefValidator.validateProperty("abcd", name).isValid(), three.getClass().getSimpleName());
+        }
+        Property long_ = Property.builder("name", FieldType.STRING).addRule(new Rule(RuleType.MAX_LENGTH, 5_000_000_000L)).build();
+        assertTrue(DrefValidator.validateProperty("abc", long_).isValid(), "no text is that long");
+    }
+
+    @Test
+    void aParameterTheRuleDoesNotTakeIsReportedByTheModel() {
+        DomainModel model = DomainModel.builder("Post")
+                .property(Property.builder("id", FieldType.STRING).key(true)
+                        .addRule(new Rule(RuleType.MAX_LENGTH, 2.5)).addRule(new Rule(RuleType.ENUM, List.of())).build())
+                .property(Property.builder("tags", FieldType.STRING).list(true)
+                        .addRule(new Rule(RuleType.RANGE, Map.of("min", 5, "max", 1))).build())
+                .build();
+        assertEquals(List.of(
+                "id param maxLength: Rule 'maxLength' takes a whole number.",
+                "id param enum: Rule 'enum' takes a list of one text or more.",
+                "tags param range: Rule 'range' takes a min and a max, whole numbers from 0 up, the min not above the max."),
+                report(DrefValidator.validateModel(model)));
+        assertThrows(IllegalArgumentException.class, () -> DrefValidator.validateInstance(Map.of("id", "p"), model),
+                "nobody can say whether a record follows such a rule");
+    }
+
+    @Test
+    void aCustomRuleMayTakeTheValueOfASibling() {
+        RuleEvaluator<String> sameLetter = new RuleEvaluator<>() {
+            @Override public String code() { return "startsLike"; }
+            @Override public Class<String> parameterType() { return String.class; }
+            @Override public TargetType targetType() { return TargetType.STRING; }
+            @Override public boolean test(Object input, String value) { return ((String) input).charAt(0) == value.charAt(0); }
+        };
+        RuleEvaluators.register(sameLetter);
+        try {
+            DomainModel word = DomainModel.builder("Word")
+                    .property(Property.builder("id", FieldType.STRING).key(true).addRule(Rule.custom("startsLike", "$letter")).build())
+                    .property(Property.builder("letter", FieldType.INFERRED).build())
+                    .build();
+            assertTrue(DrefValidator.validateModel(word).isValid());
+            assertEquals(List.of(), found(DrefValidator.validateInstance(Map.of("id", "apple", "letter", "a"), word).errors()));
+            assertEquals(List.of("id startsLike"), found(DrefValidator.validateInstance(Map.of("id", "apple", "letter", "b"), word).errors()));
+            assertEquals(List.of(), found(DrefValidator.validateInstance(Map.of("id", "apple", "letter", 5), word).errors()),
+                    "a number cannot be its parameter");
+            assertEquals(List.of(), found(DrefValidator.validateInstance(Map.of("id", "apple"), word).errors()));
+        } finally {
+            RuleEvaluators.unregister("startsLike");
+        }
+        assertEquals(List.of("id unknownRule"), found(DrefValidator.validateModel(DomainModel.builder("Word")
+                .property(Property.builder("id", FieldType.STRING).key(true).addRule(Rule.custom("startsLike", "a")).build()).build()).errors()));
+    }
+
+    // ------------------------------------------------------------------ names of formats (§5.1)
+
+    @Test
+    void theNameOfAFormatIsReadAsItIsWritten() {
+        assertTrue(Formats.isEpochNamed("epoch"));
+        assertFalse(Formats.isEpochNamed("Epoch"));
+        assertNull(new Formats(null, null, "epochMillis").stringPattern(FieldType.DATETIME));
+        assertEquals("ISO8601", new Formats(null, null, "ISO8601").stringPattern(FieldType.DATETIME), "a pattern without a token");
+        assertEquals("YYYY-MM-DD", new Formats("iso8601", null, null).stringPattern(FieldType.DATE));
+        assertEquals("YYYY-MM-DD", new Formats(" \u00a0", null, null).stringPattern(FieldType.DATE), "a blank one is none");
     }
 }

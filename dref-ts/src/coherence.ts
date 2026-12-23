@@ -1,7 +1,9 @@
 import type { DomainDocument, DrefFieldType, DrefRule } from './types.js';
 import type { DomainDraft } from './composer.js';
 import { setFieldType, updateProperty } from './composer.js';
-import { BUILTIN_FIELD_TYPES, getRules, isModelReference, modelReferenceName, resolveFieldTypes, resolveModels } from './validator.js';
+import { BUILTIN_FIELD_TYPES, embeddedValueName, getRules, isEmbeddedValue, isModelReference, modelReferenceName } from './model.js';
+import { resolveFieldTypes, resolveModels } from './resolve.js';
+import { canonicalText } from './values.js';
 
 /** A property of a model, by name. */
 export interface PropertyRef {
@@ -60,7 +62,7 @@ const checks = (rules: DrefRule[]): DrefRule[] => rules.filter((r) => r && r.typ
 
 /** A rule set as one text: the same rules in any order give the same text. */
 function canonical(rules: DrefRule[]): string {
-  return JSON.stringify(rules.map((r) => JSON.stringify([r.type, r.param ?? null, r.severity === 'warn' ? 'warn' : 'error'])).sort());
+  return rules.map((r) => canonicalText([r.type, r.param, r.severity === 'warn' ? 'warn' : 'error'])).sort().join();
 }
 
 const article = (word: string): string => (/^[aeiou]/i.test(word) ? 'an' : 'a');
@@ -103,6 +105,7 @@ export function coherenceHints(domain: DomainDocument): CoherenceHint[] {
   const shape = (s: Seen) => `${s.type}${s.list ? ' list' : ''}`;
   const describe = (s: Seen): string => {
     if (isModelReference(s.declared)) return `reference to ${modelReferenceName(s.declared)}`;
+    if (isEmbeddedValue(s.declared)) return `embedded value ${embeddedValueName(s.declared)}`;
     return BUILTIN_FIELD_TYPES.has(s.declared) ? shape(s) : `${s.declared} (${shape(s)})`;
   };
   const comparable = (a: Seen, b: Seen) => a.model !== b.model && !(a.key && b.key);

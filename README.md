@@ -11,7 +11,7 @@ Documentation: **[dref.dev](https://dref.dev)**
 
 | Folder | What | Published as |
 | --- | --- | --- |
-| [`dref-spec`](dref-spec) | The specification: its text, the schema of a domain document, the transformation catalog and example domain documents. The source of truth | shown at dref.dev |
+| [`dref-spec`](dref-spec) | The specification: its text, the schema of a domain document, the transformation catalog, example domain documents, and the shared cases every implementation has to pass. The source of truth | shown at dref.dev |
 | [`dref-java`](dref-java) | The Java validator and mapper | `dev.dref:dref-validator` on Maven Central |
 | [`dref-ts`](dref-ts) | The TypeScript validator, mapper, composer, and compatibility helpers | `@dref/validator` on npm |
 | [`dref-react`](dref-react) | React components to compose and edit a domain document | `@dref/react` on npm |

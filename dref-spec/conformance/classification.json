@@ -1,0 +1,146 @@
+{
+  "about": "What a model is, from its structure alone (§2.2).",
+  "domains": {
+    "shop": {
+      "name": "Shop",
+      "models": [
+        {
+          "name": "Order",
+          "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+        },
+        {
+          "name": "Line",
+          "properties": [
+            { "name": "order", "type": "String", "key": true, "rules": [{ "type": "immutable" }] },
+            { "name": "number", "type": "Integer", "key": true, "rules": [{ "type": "immutable" }] },
+            { "name": "amount", "type": "Number" }
+          ]
+        },
+        {
+          "name": "Paid",
+          "properties": [
+            { "name": "id", "type": "String", "key": true, "rules": [{ "type": "immutable" }] },
+            { "name": "amount", "type": "Number", "rules": [{ "type": "immutable" }] }
+          ]
+        },
+        {
+          "name": "Seen",
+          "properties": [{ "name": "id", "type": "String", "key": true, "rules": [{ "type": "immutable" }] }]
+        },
+        {
+          "name": "Place",
+          "properties": [
+            { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+            { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }
+          ]
+        },
+        {
+          "name": "Tags",
+          "properties": [{ "name": "names", "type": "String", "list": true, "rules": [{ "type": "immutable" }] }]
+        },
+        { "name": "Settings", "count": { "max": 1 }, "properties": [{ "name": "language", "type": "String" }] },
+        {
+          "name": "Limits", "count": { "max": 50 },
+          "properties": [{ "name": "perDay", "type": "Integer", "rules": [{ "type": "immutable" }] }]
+        },
+        { "name": "Defaults", "count": { "min": 0 }, "properties": [{ "name": "language", "type": "String" }] },
+        {
+          "name": "Shop", "count": { "max": 1 },
+          "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "name", "type": "String" }]
+        },
+        {
+          "name": "Licence", "count": { "max": 1 },
+          "properties": [{ "name": "id", "type": "String", "key": true, "rules": [{ "type": "immutable" }] }]
+        },
+        {
+          "name": "Seat", "count": { "max": 50000 },
+          "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "row", "type": "String" }]
+        },
+        {
+          "name": "Winner", "count": { "max": 3 },
+          "properties": [{ "name": "id", "type": "String", "key": true, "rules": [{ "type": "immutable" }] }]
+        },
+        {
+          "name": "Pair", "count": { "max": 2 },
+          "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "row", "type": "String" }]
+        },
+        {
+          "name": "Fleet", "count": { "min": 1 },
+          "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "row", "type": "String" }]
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "what each model is",
+      "ask": "classification", "domain": "shop",
+      "expect": {
+        "Order": "entity", "Line": "entity", "Paid": "event", "Seen": "event", "Place": "value", "Tags": "value",
+        "Settings": "configuration", "Limits": "configuration", "Defaults": "configuration",
+        "Shop": "configuration", "Licence": "configuration", "Seat": "entity", "Winner": "event", "Pair": "entity",
+        "Fleet": "entity"
+      }
+    },
+    {
+      "name": "a model without properties, or without a key, is an entity all the same",
+      "ask": "classification",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Empty", "properties": [] },
+          {
+            "name": "Note",
+            "properties": [
+              { "name": "title", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "text", "type": "String" }
+            ]
+          },
+          { "name": "Page", "count": {}, "properties": [{ "name": "text", "type": "String" }] }
+        ]
+      },
+      "expect": { "Empty": "entity", "Note": "entity", "Page": "entity" }
+    },
+    {
+      "name": "immutable that comes with the field type counts",
+      "ask": "classification",
+      "domain": {
+        "name": "Shop",
+        "defaults": { "fields": { "fixed": { "type": "String", "rules": [{ "type": "immutable" }] } } },
+        "models": [
+          {
+            "name": "Money",
+            "properties": [{ "name": "amount", "type": "fixed" }, { "name": "currency", "type": "fixed" }]
+          }
+        ]
+      },
+      "expect": { "Money": "value" }
+    },
+    {
+      "name": "immutable of a key does not come with a reference",
+      "ask": "classification",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Paid",
+            "properties": [{ "name": "id", "type": "String", "key": true, "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Link",
+            "properties": [
+              { "name": "id", "type": "String", "key": true, "rules": [{ "type": "immutable" }] },
+              { "name": "paid", "type": "#Paid" }
+            ]
+          }
+        ]
+      },
+      "expect": { "Paid": "event", "Link": "entity" }
+    },
+    {
+      "name": "each of these is a valid model",
+      "ask": "validateDomain", "domain": "shop",
+      "expect": { "errors": [] }
+    }
+  ]
+}

@@ -1,6 +1,8 @@
 export type ModelType = 'configuration' | 'entity' | 'event' | 'value';
 export type ModelAuthority = 'client' | 'internal' | 'external';
 export type Sensitivity = 'public' | 'internal' | 'personal' | 'secret';
+/** What a host keeps in the document for its own use: objects, each by its key `<owner>.<name>`. */
+export type DrefExtensions = Record<string, Record<string, unknown>>;
 
 export interface PropertyRelation {
   as?: string;
@@ -9,15 +11,29 @@ export interface PropertyRelation {
   inverseDescription?: string;
 }
 
-export type CompatibilitySeverity = 'BREAKING' | 'NON_BREAKING';
+/** `UNKNOWN` is the severity of a change that DRef cannot judge: only changes in extensions are. */
+export type CompatibilitySeverity = 'BREAKING' | 'NON_BREAKING' | 'UNKNOWN';
 
 export interface CompatibilityChange {
   severity: CompatibilitySeverity;
-  model: string;
+  /** The model the change is in; absent when it is on the domain itself. */
+  model?: string;
   property?: string;
+  /** The key of the extension that changed. */
+  extension?: string;
   code: string;
   message: string;
 }
+
+/**
+ * Judges a change of one extension, for a caller of `diffCompatibility` who knows what it
+ * holds. It receives the block before and after, one of them undefined when the extension was
+ * added or removed. After any answer but `BREAKING` or `NON_BREAKING` the change stays `UNKNOWN`.
+ */
+export type ExtensionJudge = (
+  before: Record<string, unknown> | undefined,
+  after: Record<string, unknown> | undefined
+) => CompatibilitySeverity | undefined;
 
 export type FieldType =
   | 'String'
@@ -163,11 +179,18 @@ export interface DrefProperty {
   relation?: PropertyRelation;
   /** Original referenced model name populated by `resolveModels` when `type` was `#Model`. */
   referenceModelName?: string;
+  /** The value model's name, populated by `resolveModels` when `type` is `@ValueModel`. */
+  embeddedModelName?: string;
+  /** The value model itself, populated by `resolveModels`: what the property's values are checked against. */
+  embeddedModel?: DomainModel;
   searchable?: boolean;
   sensitivity?: Sensitivity;
   unit?: string;
   deprecated?: boolean;
+  /** When true, the property is never stored. Omitted, it follows its model (see `durableModel`). */
+  ephemeral?: boolean;
   immutable?: boolean;
+  extensions?: DrefExtensions;
   rules?: DrefRule[];
 }
 
@@ -183,9 +206,11 @@ export interface DomainModel {
   name: string;
   /** What the model is, for the people who read the domain. */
   description?: string;
-  /** Instance label: property name (`"ProductName"`) or template (`"{firstName} {lastName}"`). */
+  /** Instance label: property name (`"ProductName"`) or template (`"{firstName}, {address.city}"`). */
   display?: string;
   deprecated?: boolean;
+  /** When true, instances live in memory or on the wire only and are never stored. */
+  ephemeral?: boolean;
   /**
    * Optional reference to one of the domain's scopes by name. Not mandatory —
    * a model without a scope lives directly in the domain.
@@ -205,6 +230,7 @@ export interface DomainModel {
    */
   mapsFrom?: MappingDefinition[];
   properties: DrefProperty[];
+  extensions?: DrefExtensions;
 }
 
 /** A named scope within a domain. Models reference a scope by name; scopes do not contain models. */
@@ -227,12 +253,26 @@ export interface DomainDocument {
   };
   scopes?: DomainScope[];
   models?: DomainModel[];
+  extensions?: DrefExtensions;
 }
 
 export interface ValidationError {
   field: string;
   rule: string;
   message: string;
+}
+
+/**
+ * An error of a document with the part of the document it is about, by its position in the
+ * document's lists. An error about the domain itself has no position.
+ */
+export interface DocumentError extends ValidationError {
+  scope?: number;
+  model?: number;
+  /** The property of the model. */
+  property?: number;
+  /** The mapping of the model. */
+  mapping?: number;
 }
 
 export interface ValidationResult {
@@ -285,7 +325,8 @@ export interface Transform {
  * The mapping rule for one field. `from` reads a property of the incoming
  * foreign payload — or, as an array, several properties whose present values
  * the transform chain starts from (e.g. a `join` step; `to` is then required);
- * `to` is the target property it lands on (defaults to `from` for a 1:1 copy);
+ * `to` is the target property it lands on (defaults to `from` for a 1:1 copy), or a
+ * path into a value it holds, such as `address.city`;
  * `transform` is a chain applied left to right — bare strings stand for
  * parameterless transforms, objects carry a `param`.
  */

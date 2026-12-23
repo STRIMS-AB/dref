@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { addModel, addScope, createDraft, fromDocument, toDocument, validateDomain } from '@dref/validator';
+import { addModel, addScope, createDraft, fromDocument, shapeErrors, toDocument, validateDomain } from '@dref/validator';
 import type { DomainDocument, DomainDraft } from '@dref/validator';
 
 import { COMPOSER_CSS } from './styles.js';
@@ -75,7 +75,8 @@ export interface ParsedDomain {
 
 /**
  * Parse pasted text into a domain document. Accepts a bare document, or one
- * wrapped as `{ domain: {...} }` (as returned by some APIs).
+ * wrapped as `{ domain: {...} }` (as returned by some APIs). A document of a wrong
+ * shape is refused with the first place that is wrong; what it means is not checked.
  */
 export function parseDomainJson(text: string): ParsedDomain {
   let data: unknown;
@@ -90,9 +91,9 @@ export function parseDomainJson(text: string): ParsedDomain {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false };
   const d = data as Record<string, unknown>;
   if (typeof d.name !== 'string' && !Array.isArray(d.models)) return { ok: false };
-  if (d.models !== undefined && !Array.isArray(d.models)) return { ok: false };
-  if (d.scopes !== undefined && !Array.isArray(d.scopes)) return { ok: false };
-  return { ok: true, document: d as unknown as DomainDocument };
+  const document = d as unknown as DomainDocument;
+  const [wrong] = shapeErrors(document);
+  return wrong ? { ok: false, error: `${wrong.field}: ${wrong.message}` } : { ok: true, document };
 }
 
 const keyOf = (doc: DomainDocument): string => JSON.stringify(doc);

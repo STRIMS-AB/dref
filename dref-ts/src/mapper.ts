@@ -1,47 +1,42 @@
-import {
+import type {
   DomainModel,
   FieldMapping,
   Formats,
   MappingDefinition,
+  MappingField,
   MappingResult,
   Transform,
   TransformType,
   ValidationResult,
 } from './types.js';
+import { formatOf, formatSlot, ISO_FORMATS, isEpochFormat, readDate, writeDate } from './dates.js';
+import { followPath, type PropertyPath } from './model.js';
+import { mappingShapeErrors } from './shape.js';
+import { givenParam, hasText, isObject, plainDigits, readValue, trimBlanks, writeValue } from './values.js';
 
 type CustomResolver = (reference: string) => ((value: any) => any) | undefined;
 
 /** Domain context for a mapping: which domain the mapper is importing into. */
 export interface MapOptions {
   custom?: CustomResolver;
-  /** Target DRef model, used to resolve the `formatDate` output format. */
+  /**
+   * Target DRef model, one of `resolveModels`. It gives the `formatDate` output format, and
+   * it is what makes `address.city` a place inside the value `address`. Without it, a target is
+   * the name of a property, whatever is in it.
+   */
   targetModel?: DomainModel;
   /** The domain document's `defaults.formats` (dref token patterns per field type). */
   formats?: Formats;
 }
-
-const ISO_FORMATS: Required<Formats> = {
-  date: 'YYYY-MM-DD',
-  time: 'HH:mm:ss',
-  dateTime: 'YYYY-MM-DDTHH:mm:ssZ',
-};
-
-const DREF_TO_JAVA: Record<string, string> = {
-  YYYY: 'uuuu',
-  MM: 'MM',
-  DD: 'dd',
-  HH: 'HH',
-  mm: 'mm',
-  ss: 'ss',
-};
 
 /**
  * Maps a foreign payload onto the target instance. The mapper performs no
  * validation of the incoming object — validating it against its own model
  * document is the caller's responsibility. For each configured field it reads
  * the source property, runs the transform chain left to right, and writes the
- * result to the target property. `options` describes the domain being imported
- * into, so `formatDate` can emit the target model's format.
+ * result to the target property, or inside a value the target model holds
+ * (`address.city`). `options` describes the domain being imported
+ * into, so `formatDate` can emit the target model's format. The payload is never changed.
  */
 export function mapInstance(
   source: Record<string, any>,
@@ -49,7 +44,7 @@ export function mapInstance(
   options?: MapOptions | CustomResolver
 ): MappingResult {
   const opts: MapOptions = typeof options === 'function' ? { custom: options } : (options || {});
-  if (source == null) {
+  if (!isObject(source)) {
     return {
       isValid: false,
       errors: [{
@@ -62,29 +57,60 @@ export function mapInstance(
 
   const instance: Record<string, any> = {};
   for (const entry of mapping.fields || []) {
+    const target = mappingTarget(entry);
+    if (!hasText(target)) continue; // several sources and no target: an error of the mapping
     const field = typeof entry === 'string' ? { from: entry } : entry;
-    const outputFormat = resolveOutputFormat(field, opts);
-    instance[mappingTarget(field)] = applyChain(readSource(field, source), toTransforms(field), opts.custom, outputFormat);
+    const { names, property } = targetPath(target, opts.targetModel);
+    const outputFormat = formatOf(formatSlot(property?.type ?? '') ?? 'dateTime', opts.formats);
+    write(instance, names, applyChain(readSource(field, source), toTransforms(field), opts.custom, outputFormat));
   }
   return { isValid: true, errors: [], instance };
 }
 
-/** The target property a mapping field writes to (`to`, or `from` for a 1:1 copy). */
-function mappingTarget(field: FieldMapping): string {
-  return typeof field.from === 'string' ? (field.to ?? field.from) : (field.to as string);
+/**
+ * The target a mapping field writes to: `to`, or `from` for a 1:1 copy. Undefined for a field
+ * that reads several sources and does not say where they go.
+ */
+export function mappingTarget(field: MappingField): string | undefined {
+  if (typeof field === 'string') return field;
+  if (hasText(field.to)) return field.to;
+  return typeof field.from === 'string' ? field.from : undefined;
+}
+
+function targetPath(target: string, model: DomainModel | undefined): PropertyPath {
+  return (model && followPath(model, target)) ?? { names: [target] };
+}
+
+/**
+ * Writes a result where the names lead. Inside a value nothing is written for a source that is
+ * not there, so a payload without an address gives no address. A value on the way is copied
+ * before it is written into: it may come from the payload.
+ */
+function write(instance: Record<string, any>, names: string[], result: any): void {
+  const holders = names.slice(0, -1);
+  if (holders.length > 0 && (result === null || result === undefined)) return;
+  let inside = instance;
+  for (const name of holders) {
+    const held = readValue(inside, name);
+    const copy = isObject(held) ? { ...held } : {};
+    writeValue(inside, name, copy);
+    inside = copy;
+  }
+  writeValue(inside, names[names.length - 1], result);
 }
 
 /**
  * Reads a mapping field's source value: a single `from` property directly, or —
  * for an array `from` — the array of the source properties' present values in
  * declared order (absent/null sources are skipped; when none is present the
- * value is null, so the transform chain passes it through untouched).
+ * value is null, so the transform chain passes it through untouched). `from` is
+ * the whole name of a field of the payload, never a path.
  */
 function readSource(field: FieldMapping, source: Record<string, any>): any {
   if (!Array.isArray(field.from)) {
-    return source[field.from];
+    return readValue(source, field.from);
   }
-  const present = field.from.map((f) => source[f]).filter((v) => v !== undefined && v !== null);
+  const present = field.from.map((f) => readValue(source, f)).filter((v) => v !== undefined && v !== null);
   return present.length > 0 ? present : null;
 }
 
@@ -95,32 +121,10 @@ function toTransforms(field: FieldMapping): Transform[] {
 }
 
 /**
- * The `formatDate` output format: the domain `defaults.formats` for the mapped
- * target property's field type, then the ISO standard. Named forms resolve as
- * follows: `iso8601` becomes that value kind's ISO token pattern, while
- * `epoch`/`epochMillis` pass through as names so `formatEpoch` emits numbers.
- */
-function resolveOutputFormat(field: FieldMapping, options: MapOptions): string {
-  const target = mappingTarget(field);
-  const property = options.targetModel?.properties.find((p) => p.name === target);
-  const formats = options.formats ?? {};
-  let key: keyof Formats = 'dateTime';
-  if (property && property.type === 'DateTime') {
-    key = 'dateTime';
-  } else if (property && (property.type === 'Date' || property.type === 'Time')) {
-    key = property.type.toLowerCase() as keyof Formats;
-  }
-  const declared = (formats[key] && String(formats[key]).trim()) || ISO_FORMATS[key as keyof Required<Formats>];
-  if (declared === 'iso8601') {
-    return ISO_FORMATS[key as keyof Required<Formats>];
-  }
-  return declared;
-}
-
-/**
  * Runs a transform chain left to right. Null passes through untouched except
- * through `default`, `constant` and `custom`. `dateFormat` is the dref token
- * pattern used by a `formatDate` step (default: the ISO dateTime standard).
+ * through `default`, `constant` and `custom`. `dateFormat` is the format a
+ * `formatDate` step writes: a dref token pattern, `iso8601`, `epoch` or
+ * `epochMillis` (default: the ISO form of a `DateTime`).
  */
 export function applyChain(
   value: any,
@@ -143,9 +147,22 @@ export function applyChain(
   return current;
 }
 
+/** A decimal number written as text, such as `12`, `-3.5` or `1e3`; null for any other text. */
+function readDecimal(text: string): number | null {
+  const trimmed = trimBlanks(text);
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(trimmed)) return null;
+  const number = Number(trimmed);
+  return Number.isFinite(number) ? number : null;
+}
+
+/** A number or a boolean as text; a number is in plain digits, as in a label. */
+const written = (value: number | boolean): string => (typeof value === 'number' ? plainDigits(value) : String(value));
+
 /**
- * Applies a single transform to a value. `dateFormat` is the dref token
- * pattern used by a `formatDate` step (default: the ISO dateTime standard).
+ * Applies a single transform to a value. One that cannot be applied leaves the
+ * value as it came: `upperCase` on a number, `toNumber` on `"12 kg"`, or `multiply`
+ * when the result is too large for a number. `dateFormat` is the format a
+ * `formatDate` step writes, as in {@link applyChain}.
  */
 export function applyTransform(
   value: any,
@@ -154,6 +171,7 @@ export function applyTransform(
   dateFormat?: string
 ): any {
   const { type, param } = transform;
+  const computed = (result: number): number => (Number.isFinite(result) ? result : value);
   switch (type) {
     // STRING
     case 'lowerCase':
@@ -161,7 +179,7 @@ export function applyTransform(
     case 'upperCase':
       return typeof value === 'string' ? value.toUpperCase() : value;
     case 'trim':
-      return typeof value === 'string' ? value.trim() : value;
+      return typeof value === 'string' ? trimBlanks(value) : value;
     case 'prefix':
       return typeof value === 'string' ? String(param) + value : value;
     case 'suffix':
@@ -181,24 +199,23 @@ export function applyTransform(
     }
     case 'substring': {
       if (typeof value !== 'string') return value;
-      const start = Number(param?.start ?? 0);
-      const end = param?.end;
-      return end !== undefined ? value.substring(start, Math.min(Number(end), value.length)) : value.substring(start);
+      const start = Math.max(Number(param?.start ?? 0), 0);
+      const end = Math.max(Number(param?.end ?? value.length), 0);
+      return value.slice(start, end);
     }
     // STRING (array-level)
     case 'join': {
       if (!Array.isArray(value)) return value;
       const separator = param === null || param === undefined ? '' : String(param);
-      return value
-        .filter((v) => v !== null && v !== undefined)
-        .map((v) => String(v))
-        .join(separator);
+      const present = value.filter((v) => v !== null && v !== undefined);
+      if (present.some((v) => typeof v === 'object')) return value;
+      return present.map((v) => (typeof v === 'string' ? v : written(v))).join(separator);
     }
     // NUMBER
     case 'multiply':
-      return typeof value === 'number' ? value * Number(param ?? 1) : value;
+      return typeof value === 'number' ? computed(value * Number(param ?? 1)) : value;
     case 'divide':
-      return typeof value === 'number' && Number(param ?? 1) !== 0 ? value / Number(param) : value;
+      return typeof value === 'number' ? computed(value / Number(param ?? 1)) : value;
     case 'abs':
       return typeof value === 'number' ? Math.abs(value) : value;
     case 'round':
@@ -206,25 +223,21 @@ export function applyTransform(
     case 'roundTo': {
       if (typeof value !== 'number') return value;
       const factor = Math.pow(10, Number(param ?? 0));
-      return Math.round(value * factor) / factor;
+      return computed(Math.round(value * factor) / factor);
     }
     // COERCION
     case 'toNumber': {
-      if (typeof value === 'number') return value;
-      if (typeof value === 'string' && value.trim() !== '') {
-        const n = Number(value.trim());
-        return Number.isNaN(n) ? value : n;
-      }
+      if (typeof value === 'string') return readDecimal(value) ?? value;
       if (typeof value === 'boolean') return value ? 1 : 0;
       return value;
     }
     case 'toString':
-      return typeof value === 'string' ? value : String(value);
+      return typeof value === 'number' || typeof value === 'boolean' ? written(value) : value;
     case 'toBoolean': {
       if (typeof value === 'boolean') return value;
       if (typeof value === 'number') return value !== 0;
       if (typeof value === 'string') {
-        const t = value.trim().toLowerCase();
+        const t = trimBlanks(value).toLowerCase();
         if (['true', '1', 'yes'].includes(t)) return true;
         if (['false', '0', 'no'].includes(t)) return false;
       }
@@ -232,13 +245,10 @@ export function applyTransform(
     }
     // TEMPORAL
     case 'formatDate':
-      return formatDate(value, param, dateFormat ?? ISO_FORMATS.dateTime);
+      return formatDate(value, param, formatOf('dateTime', { dateTime: dateFormat }));
     // COMMON
     case 'default':
-      if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) {
-        return param;
-      }
-      return value;
+      return value === null || value === undefined || (typeof value === 'string' && !hasText(value)) ? param : value;
     case 'constant':
       return param;
     // CUSTOM
@@ -257,162 +267,115 @@ export function applyTransform(
   }
 }
 
+/** The first and the last second that four digits of a year can say: 0000-01-01 and 9999-12-31. */
+const FIRST_SECOND = -62167219200;
+const LAST_SECOND = 253402300799;
+
 function formatDate(value: any, param: any, output: string): any {
-  if (value === null || value === undefined) return value;
-  const source = String(param ?? '').trim();
+  const seconds = instantOf(value, trimBlanks(String(param ?? '')));
+  if (seconds === null) return value;
+  if (!isEpochFormat(output) && (seconds < FIRST_SECOND || seconds > LAST_SECOND)) return value;
+  return writeDate(seconds, output);
+}
+
+/** The instant a value names in its source format, in whole seconds since the Unix epoch; null when it names none. */
+function instantOf(value: any, source: string): number | null {
   const unix = source.toLowerCase() === 'unix';
+  if (typeof value === 'string' && !unix && source !== '') return readDate(value, source);
+  const epoch = typeof value === 'string' ? readDecimal(value) : typeof value === 'number' ? value : null;
+  // A number so large is in milliseconds
+  if (epoch !== null) return Math.floor(Math.abs(epoch) > 10_000_000_000 ? epoch / 1000 : epoch);
+  return typeof value === 'string' && !unix ? readDate(value, ISO_FORMATS.dateTime) : null;
+}
 
-  if (typeof value === 'number') {
-    return formatEpoch(value, output);
-  }
+/** The parameter a transform takes: in words, and whether a given one is it. */
+interface TransformParam {
+  what: string;
+  fits(param: any): boolean;
+}
 
-  if (typeof value === 'string') {
-    if (unix || source === '') {
-      const n = Number(value.trim());
-      if (!Number.isNaN(n)) return formatEpoch(n, output);
-    }
-    const from = source === '' ? ISO_FORMATS.dateTime : source;
-    const parsed = parseDref(value.trim(), from);
-    if (parsed) {
-      return formatWithPattern(parsed, javaPattern(output));
-    }
-    return value;
+const isPosition = (position: unknown): boolean => position === undefined || (Number.isInteger(position) && Number(position) >= 0);
+
+const TEXT: TransformParam = { what: 'a text', fits: (param) => typeof param === 'string' };
+const NUMBER: TransformParam = { what: 'a number', fits: (param) => Number.isFinite(param) };
+const ANYTHING: TransformParam = { what: 'a value', fits: () => true };
+
+/** Every transform of the transformation catalogue with its parameter; null for one that takes none. */
+const TRANSFORMS: Readonly<Record<TransformType, TransformParam | null>> = {
+  lowerCase: null,
+  upperCase: null,
+  trim: null,
+  prefix: TEXT,
+  suffix: TEXT,
+  stripPrefix: TEXT,
+  stripSuffix: TEXT,
+  replace: {
+    what: 'an object { pattern, replacement? } of texts whose pattern is not empty',
+    fits: (param) => TEXT.fits(param.pattern) && param.pattern !== '' && (param.replacement === undefined || TEXT.fits(param.replacement)),
+  },
+  substring: {
+    what: 'an object { start?, end? } of whole numbers from 0 up',
+    fits: (param) => isObject(param) && isPosition(param.start) && isPosition(param.end),
+  },
+  join: TEXT,
+  multiply: NUMBER,
+  divide: NUMBER,
+  abs: null,
+  round: null,
+  roundTo: { what: 'a whole number', fits: (param) => Number.isInteger(param) },
+  toNumber: null,
+  toString: null,
+  toBoolean: null,
+  formatDate: TEXT,
+  default: ANYTHING,
+  constant: ANYTHING,
+  custom: TEXT,
+};
+
+/**
+ * Why a transform cannot run, or null when it can: `unknownTransform` (the catalogue does not
+ * have it) or `param` (it is missing, of another type, or given to a transform that takes none).
+ */
+export function transformIssue(transform: string | Transform): { rule: string; message: string } | null {
+  const { type, param = null } = typeof transform === 'string' ? { type: transform } : transform;
+  if (!Object.hasOwn(TRANSFORMS, type)) {
+    return { rule: 'unknownTransform', message: `Unknown transform '${type}': the transformation catalog has no such transform.` };
   }
-  return value;
+  const takes = TRANSFORMS[type as TransformType];
+  if (takes === null) {
+    return param === null ? null : { rule: 'param', message: `Transform '${type}' does not accept a parameter.` };
+  }
+  return param !== null && takes.fits(param)
+    ? null
+    : { rule: 'param', message: `Transform '${type}' requires ${takes.what} as its parameter, got ${givenParam(param)}.` };
 }
 
 /**
- * Emits an epoch value into the resolved output format: `epoch`/`epochMillis`
- * outputs are whole numbers, any other format a token-pattern string.
+ * Validates one mapping by itself: that it has a name, and that each field says what it reads
+ * and, when it reads several sources, where they go. A source is read once: a second time is a
+ * `duplicateFrom`. Its targets and transforms are checked by `validateModel`, with the model.
  */
-function formatEpoch(epoch: number, output: string): any {
-  let e = epoch;
-  if (Math.abs(e) > 10_000_000_000) {
-    e = e / 1000; // milliseconds
-  }
-  if (output === 'epoch') return e;
-  if (output === 'epochMillis') return e * 1000;
-  if (output === 'iso8601') output = ISO_FORMATS.dateTime; // no field-type context here
-  return formatWithPattern(new Date(e * 1000), javaPattern(output));
-}
-
-/**
- * Parses a string against a dref token pattern (YYYY MM DD HH mm ss).
- * Missing fields default: MM/DD -> 1, time -> 0, YYYY -> 1970.
- * Returns a UTC-anchored Date, or null when the input does not match.
- */
-function parseDref(input: string, pattern: string): Date | null {
-  // A value in the ISO form of a DateTime may carry a fraction of a second after its
-  // seconds, one to nine digits. The result is written to the second, so it is dropped.
-  if (pattern === ISO_FORMATS.dateTime) input = input.replace(/\.\d{1,9}Z$/, 'Z');
-  const tokens = ['YYYY', 'MM', 'DD', 'HH', 'mm', 'ss'];
-  let regex = '';
-  const order: { token: string; group: number }[] = [];
-  let i = 0;
-  let group = 1;
-  while (i < pattern.length) {
-    let matched = false;
-    for (const token of tokens) {
-      if (pattern.startsWith(token, i)) {
-        order.push({ token, group: group++ });
-        regex += token === 'YYYY' ? '(\\d{4})' : '(\\d{1,2})';
-        i += token.length;
-        matched = true;
-        break;
-      }
-    }
-    if (matched) continue;
-    regex += pattern[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    i++;
-  }
-  const m = new RegExp(`^${regex}$`).exec(input);
-  if (!m) return null;
-  const value = (token: string, fallback: number): number => {
-    const entry = order.find((o) => o.token === token);
-    return entry ? Number(m[entry.group]) : fallback;
-  };
-  const date = new Date(Date.UTC(
-    value('YYYY', 1970),
-    value('MM', 1) - 1,
-    value('DD', 1),
-    value('HH', 0),
-    value('mm', 0),
-    value('ss', 0),
-  ));
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function javaPattern(drefPattern: string): string {
-  let i = 0;
-  let out = '';
-  while (i < drefPattern.length) {
-    let matched = false;
-    for (const token of Object.keys(DREF_TO_JAVA).sort((a, b) => b.length - a.length)) {
-      if (drefPattern.startsWith(token, i)) {
-        out += DREF_TO_JAVA[token];
-        i += token.length;
-        matched = true;
-        break;
-      }
-    }
-    if (matched) continue;
-    out += drefPattern[i];
-    i++;
-  }
-  return out;
-}
-
-function formatWithPattern(date: Date, javaPatternStr: string): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const parts: Record<string, string> = {
-    uuuu: String(date.getUTCFullYear()),
-    MM: pad(date.getUTCMonth() + 1),
-    dd: pad(date.getUTCDate()),
-    HH: pad(date.getUTCHours()),
-    mm: pad(date.getUTCMinutes()),
-    ss: pad(date.getUTCSeconds()),
-  };
-  return javaPatternStr.replace(/uuuu|MM|dd|HH|mm|ss/g, (token) => parts[token] ?? token);
-}
-
 export function validateMappingDefinition(mapping: MappingDefinition): ValidationResult {
-  const errors: ValidationResult['errors'] = [];
-  if (!mapping.name) {
+  const errors = mappingShapeErrors(mapping);
+  if (errors.length > 0) return { isValid: false, errors, warnings: [] };
+  if (!hasText(mapping.name)) {
     errors.push({ field: 'name', rule: 'required', message: 'Mapping definition requires a name.' });
   }
-  const names = new Set<string>();
+  const read = new Set<string>();
   for (const entry of mapping.fields || []) {
-    const field = typeof entry === 'string' ? { from: entry as string } : entry;
-    const from = field?.from;
-    if (typeof from === 'string') {
-      if (!from) {
-        errors.push({ field: 'from', rule: 'required', message: 'Every mapping field needs a `from` source property.' });
-        continue;
-      }
-      if (names.has(from)) {
-        errors.push({ field: from, rule: 'duplicateField', message: `Duplicate source field in mapping: ${from}` });
-      }
-      names.add(from);
-    } else if (Array.isArray(from)) {
-      if (from.length === 0) {
-        errors.push({ field: 'from', rule: 'required', message: 'A multi-field mapping `from` array must not be empty.' });
-        continue;
-      }
-      for (const f of from) {
-        if (typeof f !== 'string' || !f || f.trim() === '') {
-          errors.push({ field: 'from', rule: 'required', message: 'Every `from` entry must be a non-empty source property name.' });
-          continue;
-        }
-        if (names.has(f)) {
-          errors.push({ field: f, rule: 'duplicateField', message: `Duplicate source field in mapping: ${f}` });
-        }
-        names.add(f);
-      }
-      if (typeof field.to !== 'string' || field.to.trim() === '') {
-        errors.push({ field: 'to', rule: 'required', message: 'A multi-field mapping requires a `to` target property.' });
-      }
-    } else {
+    const from = typeof entry === 'string' ? entry : entry.from;
+    const sources: unknown[] = Array.isArray(from) ? from : [from];
+    if (sources.length === 0 || !sources.every(hasText)) {
       errors.push({ field: 'from', rule: 'required', message: 'Every mapping field needs a `from` source property.' });
+    }
+    for (const source of sources.filter(hasText)) {
+      if (read.has(source)) {
+        errors.push({ field: source, rule: 'duplicateFrom', message: `Duplicate source field in mapping: ${source}` });
+      }
+      read.add(source);
+    }
+    if (Array.isArray(from) && !hasText(mappingTarget(entry))) {
+      errors.push({ field: 'to', rule: 'required', message: 'A multi-field mapping requires a `to` target property.' });
     }
   }
   return { isValid: errors.length === 0, errors, warnings: [] };

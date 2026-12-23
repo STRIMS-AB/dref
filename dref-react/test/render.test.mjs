@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
-import { createDraft, addScope, addModel, addProperty, addRule, addMapping, addMappingField } from '@dref/validator';
-import { DomainComposer, useDomainComposer, parseDomainJson, indexIssues } from '../dist/index.js';
+import { createDraft, addScope, addModel, addProperty, addRule, addMapping, addMappingField, RULE_CATALOG, SAMPLE_DOMAINS, STARTER_FIELD_TYPES } from '@dref/validator';
+import {
+  DEFAULT_LABELS, FIELD_TYPES, MODEL_AUTHORITIES, TRANSFORM_OPTIONS,
+  DomainComposer, useDomainComposer, parseDomainJson, indexIssues, registerLocale,
+} from '../dist/index.js';
 
 test('react: composer renders an imported document with live validation', () => {
   const doc = {
@@ -49,6 +52,10 @@ test('react: parseDomainJson accepts documents and rejects junk', () => {
   assert.equal(parseDomainJson('[1]').ok, false);
   assert.equal(parseDomainJson('{oops').ok, false);
   assert.ok(parseDomainJson('{oops').error);
+  const withRules = (rules) => JSON.stringify({ name: 'A', models: [{ name: 'M', properties: [{ name: 'id', type: 'String', rules }] }] });
+  assert.equal(parseDomainJson(withRules('email')).error, 'models[0].properties[0].rules: Expected a list, got string.');
+  assert.equal(parseDomainJson(withRules([{ type: 'email' }])).ok, true);
+  assert.equal(parseDomainJson('{"name":"A","models":{}}').error, 'models: Expected a list, got object.');
 });
 
 test('react: issues are attributed to models and properties', () => {
@@ -87,6 +94,19 @@ test('react: multiple invalid scopes are each attributed to their own scope inde
   assert.equal(idx.byScope.get(2)?.[0].target.index, 2);
   assert.equal(idx.byScope.get(3)?.length, 1);
   assert.equal(idx.byScope.get(3)?.[0].target.index, 3);
+});
+
+test('react: a document whose scope has no name opens, and the scope says what is wrong', () => {
+  const doc = {
+    name: 'Shop',
+    scopes: [{ description: 'Still to be named' }, { name: 'sales' }],
+    models: [{ name: 'Item', properties: [{ name: 'id', type: 'String', key: true }] }],
+  };
+  const show = (props) => renderToString(React.createElement(DomainComposer, { initial: doc, ...props }));
+  assert.match(show({}), /Item/);
+  const scope = show({ initialSelection: { kind: 'scope', index: 0 } });
+  assert.match(scope, /<h3[^>]*>Untitled<\/h3>/);
+  assert.match(scope, /Each scope must have a lowercase kebab-case name/);
 });
 
 test('react: read-only mode renders values without inputs', () => {
@@ -291,4 +311,104 @@ test('react: a host\'s own types are offered beside the builtins and checked as 
   // A field type of the domain cannot take one's name
   const taken = { ...doc, defaults: { fields: { Words: { type: 'String' } } } };
   assert.match(renderToString(React.createElement(DomainComposer, { initial: taken, extraTypes, initialSelection: { kind: 'domain' } })), /identifier, not a builtin/);
+});
+
+/** An order that holds an address: once, and as a list. The city's field type makes it immutable. */
+const orders = {
+  name: 'Orders', scopes: [{ name: 'sales' }],
+  defaults: { fields: { cityName: { type: 'String', rules: [{ type: 'immutable' }, { type: 'notEmpty' }] } } },
+  models: [
+    { name: 'Order', scope: 'sales', display: '{id}, {to.city}', properties: [
+      { name: 'id', type: 'String', key: true },
+      { name: 'to', type: '@Address', required: true },
+      { name: 'stops', type: '@Address', list: true },
+    ], mapsFrom: [{ name: 'Checkout', provider: 'Shop', fields: [{ from: 'order_id', to: 'id' }, { from: 'ship_city', to: 'to.city' }] }] },
+    { name: 'Address', scope: 'sales', properties: [{ name: 'street', type: 'String', rules: [{ type: 'immutable' }] }, { name: 'city', type: 'cityName' }] },
+    { name: 'Colour', scope: 'sales', properties: [{ name: 'code', type: 'String', rules: [{ type: 'immutable' }] }] },
+  ],
+};
+const render = (props) => renderToString(React.createElement(DomainComposer, { initial: orders, ...props }));
+const model = (index) => ({ initialSelection: { kind: 'model', index } });
+
+test('react: a property can hold a value model, a field type builds on neither a value nor a reference', () => {
+  const order = render();
+  assert.match(order, /<option value="@Address" title="A value: Address itself, with its properties\." selected="">/);
+  assert.match(order, /<option value="@Colour"/);
+  assert.doesNotMatch(order, /<option value="@Order"/, 'an order has a key: it is no value');
+  const address = render(model(1));
+  assert.match(address, /<option value="@Colour"/);
+  assert.doesNotMatch(address, /<option value="@Address"/, 'a value does not hold itself');
+  const settings = render({ initialSelection: { kind: 'domain' } });
+  assert.match(settings, /value="cityName"/);
+  assert.doesNotMatch(settings, /<option value="[#@]/);
+});
+
+test('react: a mapping offers the fields inside a value as its target', () => {
+  for (const mode of ['full', 'mappings']) {
+    const html = render({ mode });
+    const [, offered] = html.match(/<datalist[^>]*>((?:<option value="[^"]*"><\/option>)*<option value="to\.city">.*?)<\/datalist>/);
+    assert.deepEqual([...offered.matchAll(/value="([^"]*)"/g)].map((m) => m[1]), ['id', 'to', 'to.street', 'to.city', 'stops'], 'a list is filled whole');
+    assert.match(html, /value="to\.city"/);
+    assert.match(html, /data-status="valid"/);
+  }
+});
+
+test('react: the settings of a held value leave authority and ephemeral to its holder', () => {
+  const settings = (html) => html.slice(html.lastIndexOf('role="tabpanel"'));
+  const held = settings(render(model(1)));
+  assert.match(held, /The property that holds this value says who may set it and whether it is stored\./);
+  assert.doesNotMatch(held, />Authority</);
+  assert.doesNotMatch(held, />Ephemeral</);
+  for (const index of [0, 2]) {
+    const other = settings(render(model(index)));
+    assert.match(other, />Authority</, orders.models[index].name);
+    assert.match(other, />Ephemeral</, orders.models[index].name);
+  }
+  // What a document says all the same is shown, to be taken away
+  const against = { ...orders, models: orders.models.map((m) => (m.name === 'Address' ? { ...m, authority: 'client' } : m)) };
+  const shown = renderToString(React.createElement(DomainComposer, { initial: against, ...model(1) }));
+  assert.match(settings(shown), />Authority</);
+  assert.match(shown, /embeddedValueAuthority/);
+});
+
+test('react: an issue of the domain says where it is', () => {
+  const doc = { name: 'D', defaults: { fields: { code: { type: 'String', rules: [{ type: 'minLength' }] } } }, models: [] };
+  const html = renderToString(React.createElement(DomainComposer, { initial: doc, initialSelection: { kind: 'domain' } }));
+  assert.match(html, /<code>defaults\.fields\.code<\/code><span>Rule &#x27;minLength&#x27; requires an integer parameter, got none\.<\/span>/);
+});
+
+test('react: a language is registered once, and what it leaves out reads in English', () => {
+  registerLocale('sv', { required: 'Krävs', ephemeral: 'Flyktig' });
+  const html = render({ locale: 'sv' });
+  assert.match(html, /<th class="dc-center">Krävs</);
+  assert.match(html, />Flyktig</);
+  assert.match(html, /<th class="dc-center">Key</);
+  assert.match(render({ locale: 'sv', labels: { required: 'Måste finnas' } }), /<th class="dc-center">Måste finnas</, "the host's own words come first");
+  assert.match(render(), /<th class="dc-center">Required</, 'the other languages are as they were');
+});
+
+test('react: every text of the designer is a label', () => {
+  const keys = [
+    ...Object.keys(DEFAULT_LABELS), ...Object.keys(RULE_CATALOG).map((code) => `rule.${code}`),
+    ...STARTER_FIELD_TYPES.map((s) => `starter.${s.name}`), ...SAMPLE_DOMAINS.map((s) => `sample.${s.id}`),
+  ];
+  const labels = Object.fromEntries(keys.map((key) => [key, `⟦${key}⟧`]));
+  // Not texts: what the document says, the codes of DRef, and values that show how one is written
+  const codes = new Set([
+    ...[...JSON.stringify(orders).matchAll(/[A-Za-z][\w.]*/g)].map((m) => m[0]), ...FIELD_TYPES, ...MODEL_AUTHORITIES, ...TRANSFORM_OPTIONS.map((t) => t.type),
+    ...SAMPLE_DOMAINS.flatMap((s) => [s.name, s.document.models.map((m) => m.name).join(' · ')]),
+    'entity', 'value', 'EUR', '30d', '1.0.0', 'YYYY-MM-DD', 'HH:mm:ss', 'YYYY-MM-DDTHH:mm:ssZ',
+  ]);
+  const isText = (said) => /[A-Za-z]{2}/.test(said) && !said.includes('⟦') && !said.split(', ').every((word) => codes.has(word) || /^([#@$]\w+|{[\w.]+})$/.test(word));
+  const domain = { initialSelection: { kind: 'domain' } };
+  const views = [
+    {}, model(1), { initialSelection: { kind: 'scope', index: 0 } }, domain, { ...domain, initial: { name: 'Orders', models: [] } },
+    { editable: false }, { mode: 'mappings' }, { mode: 'mappings', editable: false }, { defaultTab: 'json', initial: { name: 'Orders' } },
+  ];
+  for (const view of views) {
+    const html = render({ onSave: () => {}, ...view, labels }).replace(/<style>.*?<\/style>|(?<=<textarea[^>]*>)[^<]*|<!-- -->/gs, '');
+    const said = [...html.matchAll(/>([^<>]+)</g), ...html.matchAll(/ (?:title|aria-label|placeholder)="([^"]*)"/g)].map((m) => m[1].trim());
+    assert.ok(said.filter((s) => s.includes('⟦')).length > 10, 'the view is rendered');
+    assert.deepEqual([...new Set(said.filter(isText))], [], JSON.stringify(view));
+  }
 });

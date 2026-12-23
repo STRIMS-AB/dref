@@ -58,6 +58,7 @@ test('react: read-only model renders fields and mappings as one printable docume
   assert.doesNotMatch(html, /class="dc-subnav"/);
   assert.doesNotMatch(html, /<input/i);
   assert.match(html, /sku/); // fields section
+  assert.match(html, /aria-label="Details: sku"/); // who may write it, how sensitive it is, whether it is stored
   assert.match(html, /old_id/); // mappings section
   assert.match(html, /<th class="dc-col-source">Source</); // mapping table keeps labeled columns
 });

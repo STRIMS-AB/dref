@@ -1,0 +1,4473 @@
+{
+  "about": "The errors of a document (§5.6), but for those of embedded values, ephemeral keys and extensions.",
+  "cases": [
+    {
+      "name": "a domain with a name only",
+      "ask": "validateDomain", "domain": { "name": "Shop" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a domain whose name is a number",
+      "ask": "validateDomain",
+      "domain": {
+        "name": 5,
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "name", "rule": "shape" }] }
+    },
+    {
+      "name": "models that are an object",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "models": { "Customer": { "properties": [{ "name": "id", "type": "String", "key": true }] } }
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models", "rule": "shape" }] }
+    },
+    {
+      "name": "a model that is null",
+      "ask": "validateDomain",
+      "domain": { "name": "Shop", "models": [null] },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0]", "rule": "shape" }] }
+    },
+    {
+      "name": "a scope that is a text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "scopes": ["sales"],
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "scopes[0]", "rule": "shape" }] }
+    },
+    {
+      "name": "properties that are an object",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "models": [{ "name": "Customer", "properties": { "id": { "type": "String", "key": true } } }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].properties", "rule": "shape" }] }
+    },
+    {
+      "name": "a property that is a text",
+      "ask": "validateDomain",
+      "domain": { "name": "Shop", "models": [{ "name": "Customer", "properties": ["id"] }] },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].properties[0]", "rule": "shape" }] }
+    },
+    {
+      "name": "a property without a name",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }, { "type": "String" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].properties[1].name", "rule": "shape" }] }
+    },
+    {
+      "name": "rules that are a text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "email", "type": "String", "rules": "email" }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].properties[1].rules", "rule": "shape" }] }
+    },
+    {
+      "name": "rules that are one object",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "email", "type": "String", "rules": { "type": "email" } }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].properties[1].rules", "rule": "shape" }] }
+    },
+    {
+      "name": "a rule that is a text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "email", "type": "String", "rules": ["email"] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].properties[1].rules[0]", "rule": "shape" }] }
+    },
+    {
+      "name": "a rule whose severity is not a word of DRef",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "email", "type": "String", "rules": [{ "type": "email", "severity": "warning" }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].properties[1].rules[0].severity", "rule": "shape" }] }
+    },
+    {
+      "name": "a sensitivity that is none of the four",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "email", "type": "String", "sensitivity": "confidential" }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].properties[1].sensitivity", "rule": "shape" }] }
+    },
+    {
+      "name": "a sensitivity in other letters",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "email", "type": "String", "sensitivity": "Secret" }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].properties[1].sensitivity", "rule": "shape" }] }
+    },
+    {
+      "name": "an authority that is none of the three",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer", "authority": "server",
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].authority", "rule": "shape" }] }
+    },
+    {
+      "name": "a property whose authority is none of the three",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "email", "type": "String", "authority": "Client" }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].properties[1].authority", "rule": "shape" }] }
+    },
+    {
+      "name": "a flag that is a text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "email", "type": "String", "ephemeral": "true" }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].properties[1].ephemeral", "rule": "shape" }] }
+    },
+    {
+      "name": "a relation that is a text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "parentId", "type": "#Customer", "relation": "parent" }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].properties[1].relation", "rule": "shape" }] }
+    },
+    {
+      "name": "a ttl that is a number",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Customer", "ttl": 30, "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].ttl", "rule": "shape" }] }
+    },
+    {
+      "name": "a bound of a count that is a text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer", "count": { "max": "5" },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].count.max", "rule": "shape" }] }
+    },
+    {
+      "name": "formats that are a text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "formats": "iso8601" },
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "defaults.formats", "rule": "shape" }] }
+    },
+    {
+      "name": "field types that are a list",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "fields": [{ "type": "String" }] },
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "defaults.fields", "rule": "shape" }] }
+    },
+    {
+      "name": "a flag of a field type that is a text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "fields": { "tags": { "type": "String", "list": "yes" } } },
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "defaults.fields.tags.list", "rule": "shape" }] }
+    },
+    {
+      "name": "the fields of a mapping that are an object",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer", "mapsFrom": [{ "name": "CRM", "fields": { "ref": "id" } }],
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].mapsFrom[0].fields", "rule": "shape" }] }
+    },
+    {
+      "name": "a source that is a number, among several",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer", "mapsFrom": [{ "name": "CRM", "fields": [{ "from": ["ref", 5], "to": "id" }] }],
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].mapsFrom[0].fields[0].from[1]", "rule": "shape" }] }
+    },
+    {
+      "name": "transforms that are one object",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer",
+            "mapsFrom": [
+              { "name": "CRM", "fields": [{ "from": "ref", "to": "id", "transform": { "type": "trim" } }] }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].mapsFrom[0].fields[0].transform", "rule": "shape" }] }
+    },
+    {
+      "name": "a transform that is null",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer",
+            "mapsFrom": [{ "name": "CRM", "fields": [{ "from": "ref", "to": "id", "transform": [null] }] }],
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].mapsFrom[0].fields[0].transform[0]", "rule": "shape" }] }
+    },
+    {
+      "name": "each wrong shape is an error, and there are no others",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "",
+        "models": [
+          {
+            "name": "Customer", "scope": "sales", "ttl": 30,
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "email", "type": "String", "rules": "email" }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": {
+        "errors": [
+          { "field": "models[0].ttl", "rule": "shape" },
+          { "field": "models[0].properties[1].rules", "rule": "shape" }
+        ]
+      }
+    },
+    {
+      "name": "null in place of an attribute is as none",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "version": null, "description": null,
+        "defaults": { "formats": { "date": null, "time": null, "dateTime": null }, "fields": null }, "scopes": null,
+        "extensions": null,
+        "models": [
+          {
+            "name": "Customer", "description": null, "display": null, "deprecated": null, "ephemeral": null,
+            "scope": null, "authority": null, "ttl": null, "extensions": null, "count": { "min": null, "max": null },
+            "mapsFrom": [
+              { "name": "CRM", "provider": null, "fields": [{ "from": "id", "to": null, "transform": null }] }
+            ],
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "email", "type": "String", "required": null, "list": null, "authority": null,
+                "sensitivity": null, "ephemeral": null, "relation": null, "rules": null, "extensions": null
+              }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a domain without a name",
+      "ask": "validateDomain",
+      "domain": {
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "name", "rule": "required" }] }
+    },
+    {
+      "name": "a domain with an empty name",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "",
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "name", "rule": "required" }] }
+    },
+    {
+      "name": "formats in each of their forms",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "defaults": { "formats": { "date": "DD/MM/YYYY", "time": "iso8601", "dateTime": "epochMillis" } },
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "blank formats",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "formats": { "date": "", "time": " ", "dateTime": "epoch" } },
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": {
+        "errors": [
+          { "field": "defaults.formats.date", "rule": "pattern" },
+          { "field": "defaults.formats.time", "rule": "pattern" }
+        ]
+      }
+    },
+    {
+      "name": "scopes that models refer to",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "scopes": [{ "name": "sales", "description": "What is sold." }, { "name": "stock_2-b" }],
+        "models": [
+          { "name": "Order", "scope": "sales", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a scope with a wrong name",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "scopes": [{ "name": "Sales" }],
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "scopes[Sales]", "rule": "pattern" }] }
+    },
+    {
+      "name": "a scope with a blank name",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "scopes": [{ "name": "" }],
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "scopes[]", "rule": "pattern" }] }
+    },
+    {
+      "name": "two scopes with the same name",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "scopes": [{ "name": "sales" }, { "name": "stock" }, { "name": "sales" }],
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [{ "field": "scopes[sales]", "rule": "duplicateScope" }] }
+    },
+    {
+      "name": "a model in a scope that is not declared",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Order", "scope": "sales", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Order", "rule": "unknownScope" }] }
+    },
+    {
+      "name": "two models with the same name",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Customer", "rule": "duplicateModel" }] }
+    },
+    {
+      "name": "three models with the same name",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": {
+        "errors": [
+          { "field": "Customer", "rule": "duplicateModel" },
+          { "field": "Customer", "rule": "duplicateModel" }
+        ]
+      }
+    },
+    {
+      "name": "two models with the same name are both checked",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "positive" }] }
+            ]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "b", "type": "String", "rules": [{ "type": "positive" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errors": [
+          { "field": "a", "rule": "ruleType" },
+          { "field": "Order", "rule": "duplicateModel" },
+          { "field": "b", "rule": "ruleType" }
+        ]
+      }
+    },
+    {
+      "name": "a name that two models have means the first of them",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Slot", "properties": [{ "name": "number", "type": "Integer", "key": true }] },
+          { "name": "Slot", "properties": [{ "name": "code", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "slot", "type": "#Slot", "rules": [{ "type": "positive" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Slot", "rule": "duplicateModel" }] }
+    },
+    {
+      "name": "field types that build on each other, in any order",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "defaults": {
+          "fields": { "handle": { "type": "email" }, "email": { "type": "String", "rules": [{ "type": "email" }] } }
+        },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "owner", "type": "handle" }]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a field type may have the name of a builtin in other letters",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "fields": { "string": { "type": "String" }, "date": { "type": "Date" } } },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "string" },
+              { "name": "b", "type": "date" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a field type with a wrong name",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "fields": { "my-text": { "type": "String" } } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "defaults.fields.my-text", "rule": "pattern" }] }
+    },
+    {
+      "name": "a field type with the name of a builtin",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "fields": { "Date": { "type": "String" } } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "defaults.fields.Date", "rule": "shadowBuiltin" }] }
+    },
+    {
+      "name": "a field type without a type",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "fields": { "text": { "rules": [{ "type": "trimmed" }] } } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "defaults.fields.text", "rule": "required" }] }
+    },
+    {
+      "name": "a field type on a type that is not declared",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "fields": { "text": { "type": "Text" } } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "defaults.fields.text", "rule": "unknownFieldType" }] }
+    },
+    {
+      "name": "a field type that builds on a wrong one has no error itself",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "defaults": {
+          "fields": { "text": { "type": "Text" }, "note": { "type": "text" }, "title": { "type": "note" } }
+        },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "defaults.fields.text", "rule": "unknownFieldType" }] }
+    },
+    {
+      "name": "a field type may have two errors",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "fields": { "Date": { "type": "Text" } } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": {
+        "errors": [
+          { "field": "defaults.fields.Date", "rule": "shadowBuiltin" },
+          { "field": "defaults.fields.Date", "rule": "unknownFieldType" }
+        ]
+      }
+    },
+    {
+      "name": "a field type cannot be a reference",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "fields": { "buyer": { "type": "#Customer" } } },
+        "models": [{ "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "defaults.fields.buyer", "rule": "unknownFieldType" }] }
+    },
+    {
+      "name": "a field type cannot be a value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "fields": { "home": { "type": "@Place" } } },
+        "models": [
+          {
+            "name": "Place",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "defaults.fields.home", "rule": "unknownFieldType" }] }
+    },
+    {
+      "name": "a field type that builds on itself",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "fields": { "text": { "type": "text" } } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "defaults.fields.text", "rule": "fieldTypeCycle" }] }
+    },
+    {
+      "name": "field types that build on each other in a loop, and one that leads into it",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "defaults": { "fields": { "a": { "type": "b" }, "b": { "type": "a" }, "c": { "type": "a" } } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": {
+        "errors": [
+          { "field": "defaults.fields.a", "rule": "fieldTypeCycle" },
+          { "field": "defaults.fields.b", "rule": "fieldTypeCycle" }
+        ]
+      }
+    },
+    {
+      "name": "a wrong field type is not reported again where it is used",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "fields": { "text": { "type": "Text" } } },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "note", "type": "text" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "defaults.fields.text", "rule": "unknownFieldType" }] }
+    },
+    {
+      "name": "a wrong parameter in a field type is reported there, not where it is used",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "defaults": {
+          "fields": { "code": { "type": "String", "rules": [{ "type": "maxLength", "param": "ten" }] } }
+        },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "code" },
+              { "name": "b", "type": "code" }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "defaults.fields.code", "rule": "param" }] }
+    },
+    {
+      "name": "a rule that does not fit a field type is reported on each property that has it",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "defaults": { "fields": { "code": { "type": "String", "rules": [{ "type": "positive" }] } } },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "code" },
+              { "name": "b", "type": "code" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "ruleType" }, { "field": "b", "rule": "ruleType" }] }
+    },
+    {
+      "name": "a field type may name a sibling: each property that has it needs one",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "defaults": {
+          "fields": { "later": { "type": "Number", "rules": [{ "type": "greaterThan", "param": "$start" }] } }
+        },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "end", "type": "later" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "end", "rule": "unknownFieldRef" }] }
+    },
+    {
+      "name": "a field type that names a sibling that is there",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "defaults": {
+          "fields": { "later": { "type": "Number", "rules": [{ "type": "greaterThan", "param": "$start" }] } }
+        },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "start", "type": "Number" },
+              { "name": "end", "type": "later" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a model with a wrong name",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [{ "name": "order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [{ "field": "name", "rule": "pattern" }] }
+    },
+    {
+      "name": "a model with a scope in a wrong form",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Order", "scope": "Sales!", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": {
+        "errors": [{ "field": "scope", "rule": "pattern" }, { "field": "Order", "rule": "unknownScope" }]
+      }
+    },
+    {
+      "name": "a blank scope is no name of a scope",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Order", "scope": "", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": {
+        "errors": [{ "field": "scope", "rule": "pattern" }, { "field": "Order", "rule": "unknownScope" }]
+      }
+    },
+    {
+      "name": "every unit of ttl",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Model1", "ttl": "30s", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Model2", "ttl": "5m", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Model3", "ttl": "24h", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Model4", "ttl": "7d", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Model5", "ttl": "1M", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          { "name": "Model6", "ttl": "10y", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a blank ttl is none",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [{ "name": "Order", "ttl": "", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "ttl \"30\"",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Order", "ttl": "30", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "errors": [{ "field": "ttl", "rule": "pattern" }] }
+    },
+    {
+      "name": "ttl \"0d\"",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Order", "ttl": "0d", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "errors": [{ "field": "ttl", "rule": "pattern" }] }
+    },
+    {
+      "name": "ttl \"30 days\"",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Order", "ttl": "30 days", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "errors": [{ "field": "ttl", "rule": "pattern" }] }
+    },
+    {
+      "name": "ttl \"1w\"",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Order", "ttl": "1w", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "errors": [{ "field": "ttl", "rule": "pattern" }] }
+    },
+    {
+      "name": "ttl \"-1d\"",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Order", "ttl": "-1d", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "errors": [{ "field": "ttl", "rule": "pattern" }] }
+    },
+    {
+      "name": "ttl \"1.5h\"",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Order", "ttl": "1.5h", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "errors": [{ "field": "ttl", "rule": "pattern" }] }
+    },
+    {
+      "name": "count with a min below 0",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "count": { "min": -1 },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "count", "rule": "greaterThanOrEqual" }] }
+    },
+    {
+      "name": "count with a max below its min",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "count": { "min": 5, "max": 4 },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "count", "rule": "range" }] }
+    },
+    {
+      "name": "count with a max below 0",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "count": { "max": -1 },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "count", "rule": "range" }] }
+    },
+    {
+      "name": "count in each of its forms",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Model1", "count": {}, "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Model2", "count": { "min": 0 },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          },
+          {
+            "name": "Model3", "count": { "max": 0 },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          },
+          {
+            "name": "Model4", "count": { "min": 5, "max": 5 },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "an entity needs a key",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "models": [{ "name": "Order", "properties": [{ "name": "total", "type": "Number" }] }]
+      },
+      "expect": { "errors": [{ "field": "key", "rule": "required" }] }
+    },
+    {
+      "name": "a model without properties is an entity too",
+      "ask": "validateDomain", "domain": { "name": "Shop", "models": [{ "name": "Order", "properties": [] }] },
+      "expect": { "errors": [{ "field": "key", "rule": "required" }] }
+    },
+    {
+      "name": "a count without a bound is no range, so the model needs a key",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [{ "name": "Setting", "count": {}, "properties": [{ "name": "language", "type": "String" }] }]
+      },
+      "expect": { "errors": [{ "field": "key", "rule": "required" }] }
+    },
+    {
+      "name": "a value, an event and a configuration need nothing more",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Place",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Paid",
+            "properties": [{ "name": "id", "type": "String", "key": true, "rules": [{ "type": "immutable" }] }]
+          },
+          { "name": "Setting", "count": { "max": 1 }, "properties": [{ "name": "language", "type": "String" }] }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "two properties with the same name",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number" },
+              { "name": "total", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "total", "rule": "duplicateProperty" }] }
+    },
+    {
+      "name": "names that differ in their letters are different names",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number" },
+              { "name": "Total", "type": "Number" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a type that is not declared",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Money" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "Order.total", "rule": "unknownFieldType" }] }
+    },
+    {
+      "name": "the name of a builtin is written exactly so",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "string" },
+              { "name": "b", "type": "integer" }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": {
+        "errors": [
+          { "field": "Order.a", "rule": "unknownFieldType" },
+          { "field": "Order.b", "rule": "unknownFieldType" }
+        ]
+      }
+    },
+    {
+      "name": "a reference forward, backward and to itself",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyer", "type": "#Customer" },
+              { "name": "parent", "type": "#Order" }
+            ]
+          },
+          {
+            "name": "Customer",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "last", "type": "#Order" }]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a reference to a model that is not declared",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyer", "type": "#Customer" }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "Order.buyer", "rule": "unknownModelReference" }] }
+    },
+    {
+      "name": "a reference to something that is not the name of a model",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "#customer" },
+              { "name": "b", "type": "#" }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": {
+        "errors": [
+          { "field": "Order.a", "rule": "modelReference" },
+          { "field": "Order.b", "rule": "modelReference" }
+        ]
+      }
+    },
+    {
+      "name": "relations with names on both sides",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "buyerId", "type": "#Customer",
+                "relation": {
+                  "as": "buyer", "inverse": "orders", "description": "Who pays.",
+                  "inverseDescription": "What was bought."
+                }
+              },
+              { "name": "ownerId", "type": "#Customer", "relation": { "as": "owner" } },
+              { "name": "guestIds", "type": "#Customer", "list": true, "relation": { "inverse": "invitations" } },
+              { "name": "senderId", "type": "#Customer", "relation": {} }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a relation on a property that is no reference",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyer", "type": "String", "relation": { "as": "customer" } }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "buyer", "rule": "invalidRelation" }] }
+    },
+    {
+      "name": "names of relations in a wrong form",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "#Customer", "relation": { "as": "1st" } },
+              { "name": "b", "type": "#Customer", "relation": { "inverse": "my orders" } },
+              { "name": "c", "type": "#Customer", "relation": { "as": "none" } },
+              { "name": "d", "type": "#Customer", "relation": { "inverse": "NONE" } },
+              {
+                "name": "e", "type": "#Customer",
+                "relation": { "as": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errors": [
+          { "field": "a", "rule": "invalidRelationName" },
+          { "field": "b", "rule": "invalidRelationName" },
+          { "field": "c", "rule": "invalidRelationName" },
+          { "field": "d", "rule": "invalidRelationName" },
+          { "field": "e", "rule": "invalidRelationName" }
+        ]
+      }
+    },
+    {
+      "name": "a relation to a model with two keys",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "country", "type": "String", "key": true }
+            ]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer", "relation": { "as": "buyer" } }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Order.buyerId", "rule": "relationTargetKey" }] }
+    },
+    {
+      "name": "a relation to a model without a key",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Place",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "to", "type": "#Place", "relation": { "as": "place" } }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Order.to", "rule": "relationTargetKey" }] }
+    },
+    {
+      "name": "a relation without a name to a model with two keys",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "country", "type": "String", "key": true }
+            ]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer", "relation": {} },
+              { "name": "ownerId", "type": "#Customer", "relation": { "description": "Who owns it." } }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a blank name of a relation is none",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "country", "type": "String", "key": true }
+            ]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer", "relation": { "as": "", "inverse": " " } }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a relation without a name on a property that is no reference",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyer", "type": "String", "relation": {} }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "buyer", "rule": "invalidRelation" }] }
+    },
+    {
+      "name": "names that differ only in upper and lower case",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyer", "type": "String" },
+              { "name": "buyerId", "type": "#Customer", "relation": { "as": "Buyer" } },
+              { "name": "ownerId", "type": "#Customer", "relation": { "inverse": "Orders" } },
+              { "name": "payerId", "type": "#Customer", "relation": { "inverse": "orders" } }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errors": [
+          { "field": "Order.buyerId", "rule": "relationNameCollision" },
+          { "field": "Order.payerId", "rule": "relationNameCollision" }
+        ]
+      }
+    },
+    {
+      "name": "a relation with the name of a property",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyer", "type": "String" },
+              { "name": "buyerId", "type": "#Customer", "relation": { "as": "buyer" } }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Order.buyerId", "rule": "relationNameCollision" }] }
+    },
+    {
+      "name": "a relation with the name of its own property",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyer", "type": "#Customer", "relation": { "as": "buyer" } }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Order.buyer", "rule": "relationNameCollision" }] }
+    },
+    {
+      "name": "a relation with the name of a property on the other side",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "orders", "type": "Integer" }]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer", "relation": { "inverse": "orders" } }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Order.buyerId", "rule": "relationNameCollision" }] }
+    },
+    {
+      "name": "two relations with the same name",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer", "relation": { "as": "person" } },
+              { "name": "ownerId", "type": "#Customer", "relation": { "as": "person" } }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Order.ownerId", "rule": "relationNameCollision" }] }
+    },
+    {
+      "name": "two relations with the same name on the other side",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer", "relation": { "inverse": "orders" } },
+              { "name": "ownerId", "type": "#Customer", "relation": { "inverse": "orders" } }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Order.ownerId", "rule": "relationNameCollision" }] }
+    },
+    {
+      "name": "of two models with the same name, only the relations of the first are looked at",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyerId", "type": "#Customer", "relation": { "inverse": "orders" } }
+            ]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "ownerId", "type": "#Customer", "relation": { "inverse": "orders" } }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Order", "rule": "duplicateModel" }] }
+    },
+    {
+      "name": "rules that fit",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "a", "type": "String",
+                "rules": [{ "type": "email" }, { "type": "notNull" }, { "type": "enum", "param": ["x"] }]
+              },
+              {
+                "name": "b", "type": "Number",
+                "rules": [{ "type": "positive" }, { "type": "precision", "param": 2 }, { "type": "notNull" }]
+              },
+              {
+                "name": "c", "type": "Integer",
+                "rules": [{ "type": "positiveInteger" }, { "type": "lessThan", "param": 9 }]
+              },
+              { "name": "d", "type": "Boolean", "rules": [{ "type": "isTrue" }] },
+              {
+                "name": "e", "type": "Date",
+                "rules": [{ "type": "isoDate" }, { "type": "after", "param": "2026-01-01" }]
+              },
+              {
+                "name": "f", "type": "String", "list": true,
+                "rules": [
+                  { "type": "range", "param": { "min": 1 } },
+                  { "type": "unique" },
+                  { "type": "email" },
+                  { "type": "notNull" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a rule that Regl does not have",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "postcode" }] },
+              { "name": "b", "type": "Number", "rules": [{ "type": "integer" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "unknownRule" }, { "field": "b", "rule": "unknownRule" }] }
+    },
+    {
+      "name": "a rule for another type",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "positive" }] },
+              { "name": "b", "type": "Number", "rules": [{ "type": "email" }] },
+              { "name": "c", "type": "Boolean", "rules": [{ "type": "minLength", "param": 1 }] },
+              { "name": "d", "type": "Date", "rules": [{ "type": "lessThan", "param": 5 }] },
+              { "name": "e", "type": "Integer", "rules": [{ "type": "isTrue" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errors": [
+          { "field": "a", "rule": "ruleType" },
+          { "field": "b", "rule": "ruleType" },
+          { "field": "c", "rule": "ruleType" },
+          { "field": "d", "rule": "ruleType" },
+          { "field": "e", "rule": "ruleType" }
+        ]
+      }
+    },
+    {
+      "name": "a rule for a list on one value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "range", "param": { "max": 5 } }] },
+              { "name": "b", "type": "String", "rules": [{ "type": "unique" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "ruleType" }, { "field": "b", "rule": "ruleType" }] }
+    },
+    {
+      "name": "a rule for another type on the elements of a list",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "list": true, "rules": [{ "type": "positive" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "ruleType" }] }
+    },
+    {
+      "name": "two rules that do not fit are two errors",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "positive" }, { "type": "isTrue" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "ruleType" }, { "field": "a", "rule": "ruleType" }] }
+    },
+    {
+      "name": "a warning has to fit too",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "positive", "severity": "warn" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "ruleType" }] }
+    },
+    {
+      "name": "a rule that does not fit and has a wrong parameter",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "Number", "rules": [{ "type": "minLength", "param": "3" }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "ruleType" }, { "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "a property may be called constructor",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "display": "{constructor}",
+            "mapsFrom": [{ "name": "Web shop", "fields": ["constructor"] }],
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "constructor", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "there is no rule called constructor",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "constructor" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "unknownRule" }] }
+    },
+    {
+      "name": "there is no type called constructor",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "a", "type": "constructor" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "Order.a", "rule": "unknownFieldType" }] }
+    },
+    {
+      "name": "one error does not hide those of other properties",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "defaults": { "fields": { "code": { "type": "String", "rules": [{ "type": "positive" }] } } },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "postcode" },
+              { "name": "b", "type": "code" },
+              { "name": "c", "type": "String", "rules": [{ "type": "isTrue" }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": {
+        "errors": [
+          { "field": "Order.a", "rule": "unknownFieldType" },
+          { "field": "b", "rule": "ruleType" },
+          { "field": "c", "rule": "ruleType" }
+        ]
+      }
+    },
+    {
+      "name": "nothing tells whether a rule fits a type that is not known",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "postcode", "rules": [{ "type": "positive" }] },
+              { "name": "b", "type": "#Buyer", "rules": [{ "type": "positive" }] },
+              {
+                "name": "c", "type": "Number",
+                "rules": [{ "type": "greaterThan", "param": "$a" }, { "type": "lessThan", "param": "$b" }]
+              }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": {
+        "errors": [
+          { "field": "Order.a", "rule": "unknownFieldType" },
+          { "field": "Order.b", "rule": "unknownModelReference" }
+        ]
+      }
+    },
+    {
+      "name": "the other errors of a rule do not depend on the type",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "a", "type": "postcode",
+                "rules": [
+                  { "type": "size", "param": 5 },
+                  { "type": "minLength" },
+                  { "type": "startsWith", "param": "$b" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": {
+        "errors": [
+          { "field": "Order.a", "rule": "unknownFieldType" },
+          { "field": "a", "rule": "unknownRule" },
+          { "field": "a", "rule": "param" },
+          { "field": "a", "rule": "unknownFieldRef" }
+        ]
+      }
+    },
+    {
+      "name": "under epoch a date is a number of seconds: isoDate does not fit",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "formats": { "date": "epoch" } },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "Date", "rules": [{ "type": "isoDate" }] },
+              { "name": "b", "type": "DateTime", "rules": [{ "type": "isoDateTime" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "ruleType" }] }
+    },
+    {
+      "name": "\"Epoch\" is a pattern, not the name of a format",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "formats": { "date": "Epoch" } },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "Date", "rules": [{ "type": "epoch" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "ruleType" }] }
+    },
+    {
+      "name": "\" epoch \" is a pattern, not the name of a format",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "formats": { "date": " epoch " } },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "Date", "rules": [{ "type": "epoch" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "ruleType" }] }
+    },
+    {
+      "name": "\"EPOCHMILLIS\" is a pattern, not the name of a format",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "formats": { "date": "EPOCHMILLIS" } },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "Date", "rules": [{ "type": "epoch" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "ruleType" }] }
+    },
+    {
+      "name": "under epoch the rules for seconds fit",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "formats": { "date": "epoch" } },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "Date", "rules": [{ "type": "epoch" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "without epoch the rules for seconds do not fit",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "Date", "rules": [{ "type": "epoch" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "ruleType" }] }
+    },
+    {
+      "name": "a rule that Regl does not have, or that is no regular expression, in a field type",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "defaults": {
+          "fields": {
+            "code": { "type": "String", "rules": [{ "type": "atLeast", "param": 2 }] },
+            "sku": { "type": "code", "rules": [{ "type": "pattern", "param": "[" }] }
+          }
+        },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "code" },
+              { "name": "b", "type": "sku" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errors": [
+          { "field": "a", "rule": "unknownRule" },
+          { "field": "b", "rule": "unknownRule" },
+          { "field": "b", "rule": "rulePattern" }
+        ]
+      }
+    },
+    {
+      "name": "whether a rule can run is asked only where a property has it",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "defaults": {
+          "fields": {
+            "code": {
+              "type": "String",
+              "rules": [
+                { "type": "positive" },
+                { "type": "atLeast", "param": 2 },
+                { "type": "startsWith", "param": "$low" },
+                { "type": "pattern", "param": "[" }
+              ]
+            }
+          }
+        },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a rule of a key that cannot run is reported on the references too",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [{ "name": "id", "type": "String", "key": true, "rules": [{ "type": "positive" }] }]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyer", "type": "#Customer" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "id", "rule": "ruleType" }, { "field": "buyer", "rule": "ruleType" }] }
+    },
+    {
+      "name": "a pattern that is no regular expression",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "pattern", "param": "[" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "rulePattern" }] }
+    },
+    {
+      "name": "a pattern that does not fit is not read",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "Number", "rules": [{ "type": "pattern", "param": "[" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "ruleType" }] }
+    },
+    {
+      "name": "a pattern of 1,000 characters",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "a", "type": "String",
+                "rules": [
+                  {
+                    "type": "pattern",
+                    "param": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a pattern of 1,001 characters",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "a", "type": "String",
+                "rules": [
+                  {
+                    "type": "pattern",
+                    "param": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "rulePattern" }] }
+    },
+    {
+      "name": "param: missing",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "minLength" }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: null",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "minLength", "param": null }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: a text for a number",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "minLength", "param": "3" }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: a number for a text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "startsWith", "param": 5 }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: a fraction for a length",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "maxLength", "param": 2.5 }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: an empty text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "contains", "param": "" }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: given to a rule that takes none",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "email", "param": true }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: given to text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "text", "param": "en" }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: given to notNull",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "notNull", "param": true }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: given to immutable",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "immutable", "param": true }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: an enum that is no list",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "enum", "param": "new" }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: an empty enum",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "enum", "param": [] }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: an enum of numbers",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "enum", "param": [1, 2] }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: an enum with null",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "enum", "param": ["new", null] }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: an enum from a sibling",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "enum", "param": "$id" }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: a range that is a number",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "list": true, "rules": [{ "type": "range", "param": 5 }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: a range that ends before it starts",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "a", "type": "String", "list": true,
+                "rules": [{ "type": "range", "param": { "min": 5, "max": 1 } }]
+              }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: a range with a bound below 0",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "a", "type": "String", "list": true, "rules": [{ "type": "range", "param": { "min": -1 } }]
+              }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: a range with a fraction",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "a", "type": "String", "list": true,
+                "rules": [{ "type": "range", "param": { "max": 2.5 } }]
+              }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: a range with a text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "a", "type": "String", "list": true,
+                "rules": [{ "type": "range", "param": { "max": "5" } }]
+              }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: a range with null for a bound",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "a", "type": "String", "list": true,
+                "rules": [{ "type": "range", "param": { "min": null, "max": 5 } }]
+              }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: a range from a sibling",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "list": true, "rules": [{ "type": "range", "param": "$id" }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "param" }] }
+    },
+    {
+      "name": "param: a blank is a text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "contains", "param": " " }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "param: null for a rule that takes none",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "a", "type": "String",
+                "rules": [{ "type": "email", "param": null }, { "type": "immutable", "param": null }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "param: a range may have no bound",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "list": true, "rules": [{ "type": "range", "param": {} }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "param: the bounds of a range may be equal",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "a", "type": "String", "list": true,
+                "rules": [{ "type": "range", "param": { "min": 2, "max": 2 } }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "$: siblings that fit",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "low", "type": "Number" },
+              { "name": "high", "type": "Number", "rules": [{ "type": "greaterThan", "param": "$low" }] },
+              { "name": "max", "type": "Number" },
+              { "name": "prefix", "type": "String" },
+              {
+                "name": "codes", "type": "String", "list": true,
+                "rules": [{ "type": "startsWith", "param": "$prefix" }, { "type": "maxLength", "param": "$max" }]
+              },
+              { "name": "form", "type": "String" },
+              { "name": "a", "type": "String", "rules": [{ "type": "pattern", "param": "$form" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "$: a sibling of a field type counts as its builtin type",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "fields": { "amount": { "type": "price" }, "price": { "type": "Number" } } },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "low", "type": "amount" },
+              { "name": "high", "type": "Number", "rules": [{ "type": "greaterThan", "param": "$low" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "$: no name",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "Number", "rules": [{ "type": "greaterThan", "param": "$" }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "fieldRef" }] }
+    },
+    {
+      "name": "$: a sibling that is not there",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "Number", "rules": [{ "type": "greaterThan", "param": "$low" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "unknownFieldRef" }] }
+    },
+    {
+      "name": "$: the property itself",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "Number", "rules": [{ "type": "greaterThan", "param": "$a" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "selfFieldRef" }] }
+    },
+    {
+      "name": "$: a sibling that is not there, on a rule that Regl does not have",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "Number", "rules": [{ "type": "atLeast", "param": "$low" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "unknownRule" }, { "field": "a", "rule": "unknownFieldRef" }] }
+    },
+    {
+      "name": "$: no name, in a field type",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "defaults": {
+          "fields": { "price": { "type": "Number", "rules": [{ "type": "greaterThan", "param": "$" }] } }
+        },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "a", "type": "price" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "defaults.fields.price", "rule": "fieldRef" }] }
+    },
+    {
+      "name": "$: no name, on a rule that Regl does not have",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "Number", "rules": [{ "type": "atLeast", "param": "$" }] }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "a", "rule": "unknownRule" }, { "field": "a", "rule": "fieldRef" }] }
+    },
+    {
+      "name": "$: a sibling that is not there, on a rule for another type",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "a", "type": "String", "rules": [{ "type": "greaterThan", "param": "$low" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "ruleType" }, { "field": "a", "rule": "unknownFieldRef" }] }
+    },
+    {
+      "name": "$: a sibling that is not there, on a rule that takes no parameter or a list",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "a", "type": "String",
+                "rules": [{ "type": "email", "param": "$low" }, { "type": "enum", "param": "$low" }]
+              }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": {
+        "errors": [
+          { "field": "a", "rule": "param" },
+          { "field": "a", "rule": "unknownFieldRef" },
+          { "field": "a", "rule": "param" },
+          { "field": "a", "rule": "unknownFieldRef" }
+        ]
+      }
+    },
+    {
+      "name": "$: a sibling of another type",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "low", "type": "String" },
+              { "name": "high", "type": "Number", "rules": [{ "type": "greaterThan", "param": "$low" }] },
+              { "name": "n", "type": "Number" },
+              { "name": "b", "type": "String", "rules": [{ "type": "startsWith", "param": "$n" }] }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errors": [{ "field": "high", "rule": "fieldRefType" }, { "field": "b", "rule": "fieldRefType" }]
+      }
+    },
+    {
+      "name": "$: a sibling that is a list",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "lows", "type": "Number", "list": true },
+              { "name": "high", "type": "Number", "rules": [{ "type": "greaterThan", "param": "$lows" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "high", "rule": "fieldRefType" }] }
+    },
+    {
+      "name": "$: a sibling that is a list by its field type",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop", "defaults": { "fields": { "numbers": { "type": "Number", "list": true } } },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "lows", "type": "numbers" },
+              { "name": "high", "type": "Number", "rules": [{ "type": "greaterThan", "param": "$lows" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "high", "rule": "fieldRefType" }] }
+    },
+    {
+      "name": "$: a sibling that holds a value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Place",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "to", "type": "@Place" },
+              { "name": "note", "type": "String", "rules": [{ "type": "startsWith", "param": "$to" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "note", "rule": "fieldRefType" }] }
+    },
+    {
+      "name": "$: a sibling that is a reference counts as the type of the key",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyer", "type": "#Customer" },
+              { "name": "note", "type": "String", "rules": [{ "type": "startsWith", "param": "$buyer" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "$: a dollar sign that does not come first is no reference",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "a", "type": "String",
+                "rules": [{ "type": "contains", "param": "US$" }, { "type": "startsWith", "param": "a$b" }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "display \"number\"",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "display": "number",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "number", "type": "Integer" }]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "display \"{number}\"",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "display": "{number}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "number", "type": "Integer" }]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "display \"Order {number} ({id})\"",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "display": "Order {number} ({id})",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "number", "type": "Integer" }]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "display \"to.city\"",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order", "display": "to.city",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "to", "type": "@Place" }]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "display \"{to.city}: {to.spot.name}\"",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order", "display": "{to.city}: {to.spot.name}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "to", "type": "@Place" }]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "display \"{tags}\"",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "display": "{tags}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "tags", "type": "String", "list": true }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "display \"{buyer}\"",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order", "display": "{buyer}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyer", "type": "#Customer" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "display \"{ship.to}\"",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "display": "{ship.to}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "ship.to", "type": "String" }]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "display \"ship.to\"",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "display": "ship.to",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "ship.to", "type": "String" }]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "display \"{ number }\"",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "display": "{ number }",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "number", "type": "Integer" }]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "display \"{number\": braces",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "display": "{number",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "number", "type": "Integer" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "pattern" }] }
+    },
+    {
+      "name": "display \"number}\": braces",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "display": "number}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "number", "type": "Integer" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "pattern" }] }
+    },
+    {
+      "name": "display \"{}\": braces",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Order", "display": "{}", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "pattern" }] }
+    },
+    {
+      "name": "display \"{ }\": braces",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Order", "display": "{ }", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "pattern" }] }
+    },
+    {
+      "name": "display \"{{number}}\": braces",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "display": "{{number}}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "number", "type": "Integer" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "pattern" }] }
+    },
+    {
+      "name": "display \"total\": nothing there",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Order", "display": "total", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "unknownDisplayProperty" }] }
+    },
+    {
+      "name": "display \"{total}\": nothing there",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Order", "display": "{total}", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "unknownDisplayProperty" }] }
+    },
+    {
+      "name": "display \"{to.country}\": nothing there",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order", "display": "{to.country}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "to", "type": "@Place" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "unknownDisplayProperty" }] }
+    },
+    {
+      "name": "display \"{to.spot.y}\": nothing there",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order", "display": "{to.spot.y}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "to", "type": "@Place" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "unknownDisplayProperty" }] }
+    },
+    {
+      "name": "display \"{stops.city}\": nothing there",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order", "display": "{stops.city}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "stops", "type": "@Place", "list": true }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "unknownDisplayProperty" }] }
+    },
+    {
+      "name": "display \"{buyer.id}\": nothing there",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order", "display": "{buyer.id}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "buyer", "type": "#Customer" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "unknownDisplayProperty" }] }
+    },
+    {
+      "name": "display \"{number.x}\": nothing there",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "display": "{number.x}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "number", "type": "Integer" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "unknownDisplayProperty" }] }
+    },
+    {
+      "name": "display \"{to.}\": nothing there",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order", "display": "{to.}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "to", "type": "@Place" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "unknownDisplayProperty" }] }
+    },
+    {
+      "name": "display \"{.city}\": nothing there",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Order", "display": "{.city}", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "unknownDisplayProperty" }] }
+    },
+    {
+      "name": "display \"to\": a value has no label",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order", "display": "to",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "to", "type": "@Place" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "embeddedValueDisplay" }] }
+    },
+    {
+      "name": "display \"{to}\": a value has no label",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order", "display": "{to}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "to", "type": "@Place" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "embeddedValueDisplay" }] }
+    },
+    {
+      "name": "display \"{to.spot}\": a value has no label",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order", "display": "{to.spot}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "to", "type": "@Place" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "embeddedValueDisplay" }] }
+    },
+    {
+      "name": "display \"{stops}\": a value has no label",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order", "display": "{stops}",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "stops", "type": "@Place", "list": true }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "display", "rule": "embeddedValueDisplay" }] }
+    },
+    {
+      "name": "display: each wrong name is an error",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order", "display": "{total} {tax} {to}",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "to", "type": "@Place" }]
+          }
+        ]
+      },
+      "expect": {
+        "errors": [
+          { "field": "display", "rule": "unknownDisplayProperty" },
+          { "field": "display", "rule": "unknownDisplayProperty" },
+          { "field": "display", "rule": "embeddedValueDisplay" }
+        ]
+      }
+    },
+    {
+      "name": "display \"\": as if there were none",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Order", "display": "", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "display \" \": as if there were none",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          { "name": "Order", "display": " ", "properties": [{ "name": "id", "type": "String", "key": true }] }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "mapping: names, paths into values and several sources",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [
+                  "id",
+                  { "from": "amount", "to": "total" },
+                  { "from": "city", "to": "to.city" },
+                  { "from": ["x", "y"], "to": "to.spot.name", "transform": [{ "type": "join", "param": ", " }] },
+                  { "from": "to", "to": "to" },
+                  { "from": "shipping", "to": "ship.to" }
+                ]
+              }
+            ],
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number" },
+              { "name": "to", "type": "@Place" },
+              { "name": "stops", "type": "@Place", "list": true },
+              { "name": "buyer", "type": "#Customer" },
+              { "name": "ship.to", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "mapping: a name alone may be a path too",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order", "mapsFrom": [{ "name": "Web shop", "fields": ["to.city"] }],
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number" },
+              { "name": "to", "type": "@Place" },
+              { "name": "stops", "type": "@Place", "list": true },
+              { "name": "buyer", "type": "#Customer" },
+              { "name": "ship.to", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "mapping: no such property",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "mapsFrom": [{ "name": "Web shop", "fields": [{ "from": "amount", "to": "sum" }] }],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "unknownMappingTarget" }] }
+    },
+    {
+      "name": "mapping: a name alone that is no property",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "mapsFrom": [{ "name": "Web shop", "fields": ["amount"] }],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "unknownMappingTarget" }] }
+    },
+    {
+      "name": "mapping: no such property inside a value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [{ "from": "a", "to": "to.country" }, { "from": "b", "to": "to.spot.y" }]
+              }
+            ],
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number" },
+              { "name": "to", "type": "@Place" },
+              { "name": "stops", "type": "@Place", "list": true },
+              { "name": "buyer", "type": "#Customer" },
+              { "name": "ship.to", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errors": [
+          { "field": "mapsFrom.Web shop", "rule": "unknownMappingTarget" },
+          { "field": "mapsFrom.Web shop", "rule": "unknownMappingTarget" }
+        ]
+      }
+    },
+    {
+      "name": "mapping: a path does not go through a list, a reference or a text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [
+                  { "from": "a", "to": "stops.city" },
+                  { "from": "b", "to": "buyer.id" },
+                  { "from": "c", "to": "id.x" }
+                ]
+              }
+            ],
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number" },
+              { "name": "to", "type": "@Place" },
+              { "name": "stops", "type": "@Place", "list": true },
+              { "name": "buyer", "type": "#Customer" },
+              { "name": "ship.to", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errors": [
+          { "field": "mapsFrom.Web shop", "rule": "unknownMappingTarget" },
+          { "field": "mapsFrom.Web shop", "rule": "unknownMappingTarget" },
+          { "field": "mapsFrom.Web shop", "rule": "unknownMappingTarget" }
+        ]
+      }
+    },
+    {
+      "name": "mapping: two mappings, one wrong",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [{ "name": "Web shop", "fields": ["id"] }, { "name": "Old shop", "fields": ["number"] }],
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "mapsFrom.Old shop", "rule": "unknownMappingTarget" }] }
+    },
+    {
+      "name": "mapping: the same source twice",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              { "name": "Web shop", "fields": [{ "from": "a", "to": "id" }, { "from": "a", "to": "total" }] }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "a", "rule": "duplicateFrom" }] }
+    },
+    {
+      "name": "mapping: the same source alone and among several",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [{ "name": "Web shop", "fields": ["id", { "from": ["id", "b"], "to": "total" }] }],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "id", "rule": "duplicateFrom" }] }
+    },
+    {
+      "name": "mapping: every transform with its parameter",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [
+                  {
+                    "from": "amount", "to": "total",
+                    "transform": [
+                      { "type": "lowerCase" },
+                      { "type": "upperCase" },
+                      { "type": "trim" },
+                      { "type": "prefix", "param": "a" },
+                      { "type": "suffix", "param": "a" },
+                      { "type": "stripPrefix", "param": "a" },
+                      { "type": "stripSuffix", "param": "a" },
+                      { "type": "replace", "param": { "pattern": "a", "replacement": "b" } },
+                      { "type": "substring", "param": { "start": 1 } },
+                      { "type": "join", "param": "," },
+                      { "type": "multiply", "param": 2 },
+                      { "type": "divide", "param": 2.5 },
+                      { "type": "abs" },
+                      { "type": "round" },
+                      { "type": "roundTo", "param": 2 },
+                      { "type": "toNumber" },
+                      { "type": "toString" },
+                      { "type": "toBoolean" },
+                      { "type": "formatDate", "param": "unix" },
+                      { "type": "default", "param": 0 },
+                      { "type": "constant", "param": [1] },
+                      { "type": "custom", "param": "my.function" },
+                      "round"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number" },
+              { "name": "to", "type": "@Place" },
+              { "name": "stops", "type": "@Place", "list": true },
+              { "name": "buyer", "type": "#Customer" },
+              { "name": "ship.to", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "mapping: no such transform",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [{ "from": "amount", "to": "total", "transform": [{ "type": "reverse" }] }]
+              }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "unknownTransform" }] }
+    },
+    {
+      "name": "mapping: there is no transform called constructor",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              { "name": "Web shop", "fields": [{ "from": "amount", "to": "total", "transform": ["constructor"] }] }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "unknownTransform" }] }
+    },
+    {
+      "name": "mapping: no such transform, by its name alone",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              { "name": "Web shop", "fields": [{ "from": "amount", "to": "total", "transform": ["reverse"] }] }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "unknownTransform" }] }
+    },
+    {
+      "name": "mapping: a parameter that is missing",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [{ "from": "amount", "to": "total", "transform": [{ "type": "prefix" }] }]
+              }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "param" }] }
+    },
+    {
+      "name": "mapping: a parameter that is missing, by the name alone",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              { "name": "Web shop", "fields": [{ "from": "amount", "to": "total", "transform": ["multiply"] }] }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "param" }] }
+    },
+    {
+      "name": "mapping: a parameter that is null",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [{ "from": "amount", "to": "total", "transform": [{ "type": "default", "param": null }] }]
+              }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "param" }] }
+    },
+    {
+      "name": "mapping: a parameter that is of another type",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [{ "from": "amount", "to": "total", "transform": [{ "type": "multiply", "param": "2" }] }]
+              }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "param" }] }
+    },
+    {
+      "name": "mapping: a parameter that is a text for an object",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [{ "from": "amount", "to": "total", "transform": [{ "type": "replace", "param": "-" }] }]
+              }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "param" }] }
+    },
+    {
+      "name": "mapping: a parameter that is a fraction for a number of decimals",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [{ "from": "amount", "to": "total", "transform": [{ "type": "roundTo", "param": 1.5 }] }]
+              }
+            ],
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number" },
+              { "name": "to", "type": "@Place" },
+              { "name": "stops", "type": "@Place", "list": true },
+              { "name": "buyer", "type": "#Customer" },
+              { "name": "ship.to", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "param" }] }
+    },
+    {
+      "name": "mapping: a parameter that is given to a transform that takes none",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [{ "from": "amount", "to": "total", "transform": [{ "type": "trim", "param": " " }] }]
+              }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "param" }] }
+    },
+    {
+      "name": "mapping: a replace without a pattern",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [
+                  {
+                    "from": "amount", "to": "total",
+                    "transform": [{ "type": "replace", "param": { "replacement": "-" } }]
+                  }
+                ]
+              }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "param" }] }
+    },
+    {
+      "name": "mapping: a replace of an empty text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [
+                  {
+                    "from": "amount", "to": "total",
+                    "transform": [{ "type": "replace", "param": { "pattern": "", "replacement": "-" } }]
+                  }
+                ]
+              }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "param" }] }
+    },
+    {
+      "name": "mapping: a replace by a number",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [
+                  {
+                    "from": "amount", "to": "total",
+                    "transform": [{ "type": "replace", "param": { "pattern": "-", "replacement": 0 } }]
+                  }
+                ]
+              }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "param" }] }
+    },
+    {
+      "name": "mapping: a replace by null",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [
+                  {
+                    "from": "amount", "to": "total",
+                    "transform": [{ "type": "replace", "param": { "pattern": "-", "replacement": null } }]
+                  }
+                ]
+              }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "param" }] }
+    },
+    {
+      "name": "mapping: a substring from a position below 0",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [
+                  {
+                    "from": "amount", "to": "total",
+                    "transform": [{ "type": "substring", "param": { "start": -1 } }]
+                  }
+                ]
+              }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "param" }] }
+    },
+    {
+      "name": "mapping: a substring up to a fraction",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Spot",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "x", "type": "Number", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "spot", "type": "@Spot", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          { "name": "Customer", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [
+                  {
+                    "from": "amount", "to": "total",
+                    "transform": [{ "type": "substring", "param": { "start": 0, "end": 2.5 } }]
+                  }
+                ]
+              }
+            ],
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "total", "type": "Number" },
+              { "name": "to", "type": "@Place" },
+              { "name": "stops", "type": "@Place", "list": true },
+              { "name": "buyer", "type": "#Customer" },
+              { "name": "ship.to", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "param" }] }
+    },
+    {
+      "name": "mapping: a substring from a text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [
+                  {
+                    "from": "amount", "to": "total",
+                    "transform": [{ "type": "substring", "param": { "start": "1" } }]
+                  }
+                ]
+              }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "param" }] }
+    },
+    {
+      "name": "mapping: a substring up to null",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [
+                  {
+                    "from": "amount", "to": "total",
+                    "transform": [{ "type": "substring", "param": { "start": 0, "end": null } }]
+                  }
+                ]
+              }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "mapsFrom.Web shop", "rule": "param" }] }
+    },
+    {
+      "name": "mapping: the parts of a parameter that may be left out",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [
+                  {
+                    "from": "amount", "to": "total",
+                    "transform": [
+                      { "type": "replace", "param": { "pattern": "-" } },
+                      { "type": "substring", "param": {} },
+                      { "type": "substring", "param": { "end": 8 } }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "mapping: without a name",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "mapsFrom": [{ "name": "", "fields": ["id"] }],
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "name", "rule": "required" }] }
+    },
+    {
+      "name": "mapping: without a source",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "mapsFrom": [{ "name": "Web shop", "fields": [{ "from": "", "to": "id" }] }],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "from", "rule": "required" }] }
+    },
+    {
+      "name": "mapping: a name or a source of blanks is none",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              { "name": " ", "fields": [{ "from": " ", "to": "id" }, { "from": ["a", " "], "to": "id" }] }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": {
+        "errors": [
+          { "field": "name", "rule": "required" },
+          { "field": "from", "rule": "required" },
+          { "field": "from", "rule": "required" }
+        ]
+      }
+    },
+    {
+      "name": "mapping: a blank target is none, so it is the source",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              { "name": "Web shop", "fields": [{ "from": "id", "to": "" }, { "from": "total", "to": " " }] }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "mapping: without a source, the target and the steps are checked all the same",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              { "name": "Web shop", "fields": [{ "from": "", "to": "sum", "transform": ["reverse", "prefix"] }] }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": {
+        "errors": [
+          { "field": "from", "rule": "required" },
+          { "field": "mapsFrom.Web shop", "rule": "unknownMappingTarget" },
+          { "field": "mapsFrom.Web shop", "rule": "unknownTransform" },
+          { "field": "mapsFrom.Web shop", "rule": "param" }
+        ]
+      }
+    },
+    {
+      "name": "mapping: null for a transform that takes no parameter",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order",
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "fields": [{ "from": "amount", "to": "total", "transform": [{ "type": "trim", "param": null }] }]
+              }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "mapping: no source in the list of sources",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "mapsFrom": [{ "name": "Web shop", "fields": [{ "from": [], "to": "id" }] }],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "from", "rule": "required" }] }
+    },
+    {
+      "name": "mapping: several sources and no target",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [
+          {
+            "name": "Order", "mapsFrom": [{ "name": "Web shop", "fields": [{ "from": ["a", "b"] }] }],
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "total", "type": "Number" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "to", "rule": "required" }] }
+    }
+  ]
+}

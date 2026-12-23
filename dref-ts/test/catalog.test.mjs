@@ -22,9 +22,9 @@ test('catalog: every rule has a name and a sentence, with its parameter in place
 
 // regl's own file, when regl is checked out beside dref: the words here are its words
 const REGL = new URL('../../../regl/regl-spec/catalog.json', import.meta.url);
-test('catalog: the same rules, names and sentences as regl\'s catalogue', { skip: existsSync(REGL) ? false : 'regl is not checked out beside dref' }, () => {
+test('catalog: the same rules, names, sentences and parameters as regl\'s catalogue', { skip: existsSync(REGL) ? false : 'regl is not checked out beside dref' }, () => {
   const regl = JSON.parse(readFileSync(REGL, 'utf8'));
   const ours = { ...RULE_CATALOG };
   delete ours.immutable;
-  assert.deepEqual(ours, Object.fromEntries(regl.map((r) => [r.id, { name: r.name, description: r.description }])));
+  assert.deepEqual(ours, Object.fromEntries(regl.map(({ id, ...rule }) => [id, rule])));
 });

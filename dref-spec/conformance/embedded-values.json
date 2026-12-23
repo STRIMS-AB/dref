@@ -1,0 +1,1342 @@
+{
+  "about": "Properties that hold a value (§3.1.1): their records, and the documents that declare them.",
+  "domains": {
+    "customers": {
+      "name": "Customers",
+      "models": [
+        {
+          "name": "Address",
+          "properties": [
+            { "name": "street", "type": "String", "required": true, "rules": [{ "type": "immutable" }] },
+            {
+              "name": "city", "type": "String", "required": true,
+              "rules": [{ "type": "immutable" }, { "type": "minLength", "param": 2 }]
+            },
+            {
+              "name": "postcode", "type": "String",
+              "rules": [{ "type": "immutable" }, { "type": "pattern", "param": "^[0-9 ]+$", "severity": "warn" }]
+            },
+            {
+              "name": "labels", "type": "String", "list": true,
+              "rules": [{ "type": "immutable" }, { "type": "minLength", "param": 2 }]
+            }
+          ]
+        },
+        {
+          "name": "Stop",
+          "properties": [
+            { "name": "address", "type": "@Address", "required": true, "rules": [{ "type": "immutable" }] },
+            { "name": "opens", "type": "Number", "rules": [{ "type": "immutable" }] },
+            {
+              "name": "closes", "type": "Number",
+              "rules": [{ "type": "immutable" }, { "type": "greaterThan", "param": "$opens" }]
+            }
+          ]
+        },
+        {
+          "name": "Customer",
+          "properties": [
+            { "name": "id", "type": "String", "required": true, "key": true },
+            { "name": "address", "type": "@Address" },
+            {
+              "name": "deliveries", "type": "@Address", "list": true,
+              "rules": [{ "type": "range", "param": { "max": 2 } }, { "type": "unique" }]
+            },
+            { "name": "stops", "type": "@Stop", "list": true },
+            { "name": "opens", "type": "Number" }
+          ]
+        }
+      ]
+    },
+    "parcels": {
+      "name": "Parcels",
+      "models": [
+        {
+          "name": "Address",
+          "properties": [
+            { "name": "street", "type": "String", "required": true, "rules": [{ "type": "immutable" }] },
+            {
+              "name": "city", "type": "String", "required": true,
+              "rules": [{ "type": "immutable" }, { "type": "minLength", "param": 2 }]
+            },
+            {
+              "name": "postcode", "type": "String",
+              "rules": [{ "type": "immutable" }, { "type": "pattern", "param": "^[0-9 ]+$", "severity": "warn" }]
+            },
+            {
+              "name": "labels", "type": "String", "list": true,
+              "rules": [{ "type": "immutable" }, { "type": "minLength", "param": 2 }]
+            }
+          ]
+        },
+        {
+          "name": "Parcel",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "to", "type": "@Address", "required": true },
+            { "name": "from", "type": "@Address", "rules": [{ "type": "notNull" }] }
+          ]
+        }
+      ]
+    },
+    "leases": {
+      "name": "Leases", "defaults": { "formats": { "dateTime": "epochMillis" } },
+      "models": [
+        {
+          "name": "Period",
+          "properties": [
+            { "name": "from", "type": "DateTime", "required": true, "rules": [{ "type": "immutable" }] },
+            { "name": "to", "type": "DateTime", "rules": [{ "type": "immutable" }] }
+          ]
+        },
+        {
+          "name": "Lease",
+          "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "period", "type": "@Period" }]
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "a value is an object of its model",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": {
+        "id": "cus_1",
+        "address": { "street": "Storgatan 1", "city": "Uppsala", "postcode": "753 10", "labels": ["home"] }
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "the properties of a value are checked at their path",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": { "id": "cus_1", "address": { "street": "", "city": "U" } },
+      "expect": {
+        "errors": [
+          { "field": "address.street", "rule": "required" },
+          { "field": "address.city", "rule": "minLength" }
+        ]
+      }
+    },
+    {
+      "name": "a list inside a value is checked at its path",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": {
+        "id": "cus_1", "address": { "street": "Storgatan 1", "city": "Uppsala", "labels": ["home", "x", null] }
+      },
+      "expect": {
+        "errors": [
+          { "field": "address.labels[1]", "rule": "minLength" },
+          { "field": "address.labels[2]", "rule": "type" }
+        ]
+      }
+    },
+    {
+      "name": "a warning inside a value stays a warning",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": { "id": "cus_1", "address": { "street": "Storgatan 1", "city": "Uppsala", "postcode": "SE-753" } },
+      "expect": { "errors": [], "warnings": [{ "field": "address.postcode", "rule": "pattern" }] }
+    },
+    {
+      "name": "what a value holds beyond its model is ignored",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": { "id": "cus_1", "address": { "street": "Storgatan 1", "city": "Uppsala", "country": "SE" } },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a value in a list has its position in the path",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": {
+        "id": "cus_1", "deliveries": [{ "street": "Storgatan 1", "city": "Uppsala" }, { "street": "Kungsgatan 2" }]
+      },
+      "expect": { "errors": [{ "field": "deliveries[1].city", "rule": "required" }] }
+    },
+    {
+      "name": "a value inside a value in a list",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": {
+        "id": "cus_1",
+        "stops": [
+          { "address": { "street": "Storgatan 1", "city": "Uppsala" } },
+          { "address": { "street": "Kungsgatan 2", "city": "U" } },
+          {}
+        ]
+      },
+      "expect": {
+        "errors": [
+          { "field": "stops[1].address.city", "rule": "minLength" },
+          { "field": "stops[2].address", "rule": "required" }
+        ]
+      }
+    },
+    {
+      "name": "absent values are unset",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer", "data": { "id": "cus_1" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "null values are unset",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": { "id": "cus_1", "address": null, "deliveries": null, "stops": null },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "an empty text is not a value",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": { "id": "cus_1", "address": "" },
+      "expect": { "errors": [{ "field": "address", "rule": "type" }] }
+    },
+    {
+      "name": "a text is not a value",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": { "id": "cus_1", "address": "Storgatan 1" },
+      "expect": { "errors": [{ "field": "address", "rule": "type" }] }
+    },
+    {
+      "name": "a number is not a value",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": { "id": "cus_1", "address": 5 },
+      "expect": { "errors": [{ "field": "address", "rule": "type" }] }
+    },
+    {
+      "name": "a list is not a value",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": { "id": "cus_1", "address": [{ "street": "Storgatan 1", "city": "Uppsala" }] },
+      "expect": { "errors": [{ "field": "address", "rule": "type" }] }
+    },
+    {
+      "name": "an empty object is a value: its required properties are missing",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": { "id": "cus_1", "address": {} },
+      "expect": {
+        "errors": [
+          { "field": "address.street", "rule": "required" },
+          { "field": "address.city", "rule": "required" }
+        ]
+      }
+    },
+    {
+      "name": "one value is not a list of values",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": { "id": "cus_1", "deliveries": { "street": "Storgatan 1", "city": "Uppsala" } },
+      "expect": { "errors": [{ "field": "deliveries", "rule": "type" }] }
+    },
+    {
+      "name": "an empty text is not a list of values",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": { "id": "cus_1", "deliveries": "" },
+      "expect": { "errors": [{ "field": "deliveries", "rule": "type" }] }
+    },
+    {
+      "name": "an element of another type",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": { "id": "cus_1", "deliveries": ["Storgatan 1", { "street": "Storgatan 1", "city": "Uppsala" }] },
+      "expect": { "errors": [{ "field": "deliveries[0]", "rule": "type" }] }
+    },
+    {
+      "name": "null in a list of values",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": { "id": "cus_1", "deliveries": [{ "street": "Storgatan 1", "city": "Uppsala" }, null] },
+      "expect": { "errors": [{ "field": "deliveries[1]", "rule": "type" }] }
+    },
+    {
+      "name": "range counts the values of a list",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": {
+        "id": "cus_1",
+        "deliveries": [
+          { "street": "Storgatan 1", "city": "Uppsala" },
+          { "street": "Kungsgatan 2", "city": "Uppsala" },
+          { "street": "Kungsgatan 3", "city": "Uppsala" }
+        ]
+      },
+      "expect": { "errors": [{ "field": "deliveries", "rule": "range" }] }
+    },
+    {
+      "name": "unique compares values, whatever the order of their keys",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": {
+        "id": "cus_1",
+        "deliveries": [
+          { "street": "Storgatan 1", "city": "Uppsala" },
+          { "city": "Uppsala", "street": "Storgatan 1" }
+        ]
+      },
+      "expect": { "errors": [{ "field": "deliveries", "rule": "unique" }] }
+    },
+    {
+      "name": "a sibling is looked up in the same value",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": {
+        "id": "cus_1", "opens": 1,
+        "stops": [{ "address": { "street": "Storgatan 1", "city": "Uppsala" }, "opens": 9, "closes": 8 }]
+      },
+      "expect": { "errors": [{ "field": "stops[0].closes", "rule": "greaterThan" }] }
+    },
+    {
+      "name": "a sibling is not looked up outside the value",
+      "ask": "validateInstance", "domain": "customers", "model": "Customer",
+      "data": {
+        "id": "cus_1", "opens": 10,
+        "stops": [{ "address": { "street": "Storgatan 1", "city": "Uppsala" }, "closes": 8 }]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "required and notNull ask for a value",
+      "ask": "validateInstance", "domain": "parcels", "model": "Parcel", "data": {},
+      "expect": { "errors": [{ "field": "to", "rule": "required" }, { "field": "from", "rule": "notNull" }] }
+    },
+    {
+      "name": "required and notNull refuse null for a value",
+      "ask": "validateInstance", "domain": "parcels", "model": "Parcel", "data": { "to": null, "from": null },
+      "expect": { "errors": [{ "field": "to", "rule": "required" }, { "field": "from", "rule": "notNull" }] }
+    },
+    {
+      "name": "an empty text for a required value is a wrong type only",
+      "ask": "validateInstance", "domain": "parcels", "model": "Parcel", "data": { "to": "", "from": "" },
+      "expect": { "errors": [{ "field": "to", "rule": "type" }, { "field": "from", "rule": "type" }] }
+    },
+    {
+      "name": "required and notNull are content with a value",
+      "ask": "validateInstance", "domain": "parcels", "model": "Parcel",
+      "data": {
+        "to": { "street": "Storgatan 1", "city": "Uppsala" },
+        "from": { "street": "Storgatan 1", "city": "Uppsala" }
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "the formats of the domain hold inside a value",
+      "ask": "validateInstance", "domain": "leases", "model": "Lease",
+      "data": { "period": { "from": "2026-01-01T00:00:00Z" } },
+      "expect": { "errors": [{ "field": "period.from", "rule": "format" }] }
+    },
+    {
+      "name": "a date inside a value in the format of the domain",
+      "ask": "validateInstance", "domain": "leases", "model": "Lease",
+      "data": { "period": { "from": 1767225600000 } },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a value whose model is not there is an error, not a skip",
+      "ask": "validateInstance",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address" }
+            ]
+          }
+        ]
+      },
+      "model": "Customer", "data": { "address": { "street": "Storgatan 1", "city": "Uppsala" } }, "mayRefuse": true,
+      "expect": { "errors": [{ "field": "address", "rule": "unknownEmbeddedValue" }] }
+    },
+    {
+      "name": "values and the models that hold them",
+      "ask": "validateDomain", "domain": "customers",
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a value model may come after the model that holds it",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address" }
+            ]
+          },
+          {
+            "name": "Address",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "the model of a value is not declared",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Adress" }
+            ]
+          },
+          {
+            "name": "Address",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "Customer.address", "rule": "unknownEmbeddedValue" }] }
+    },
+    {
+      "name": "a rule of the data does not fit a value, whatever its model",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Adress", "rules": [{ "type": "email" }] }
+            ]
+          },
+          {
+            "name": "Address",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": {
+        "errors": [
+          { "field": "Customer.address", "rule": "unknownEmbeddedValue" },
+          { "field": "address", "rule": "ruleType" }
+        ]
+      }
+    },
+    {
+      "name": "what follows @ is not the name of a model",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@address" }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "Customer.address", "rule": "embeddedValue" }] }
+    },
+    {
+      "name": "nothing follows @",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "address", "type": "@" }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "Customer.address", "rule": "embeddedValue" }] }
+    },
+    {
+      "name": "an entity is not a value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "address", "type": "@Place" }]
+          },
+          {
+            "name": "Place",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "city", "type": "String" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Customer.address", "rule": "embeddedValueNotValue" }] }
+    },
+    {
+      "name": "an event is not a value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "address", "type": "@Move" }]
+          },
+          {
+            "name": "Move",
+            "properties": [
+              { "name": "id", "type": "String", "key": true, "rules": [{ "type": "immutable" }] },
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Customer.address", "rule": "embeddedValueNotValue" }] }
+    },
+    {
+      "name": "a configuration is not a value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Setting" }
+            ]
+          },
+          {
+            "name": "Setting", "count": { "max": 5 },
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Customer.address", "rule": "embeddedValueNotValue" }] }
+    },
+    {
+      "name": "a model with one property that can change is not a value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address" }
+            ]
+          },
+          {
+            "name": "Address",
+            "properties": [
+              { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "city", "type": "String" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errors": [
+          { "field": "Customer.address", "rule": "embeddedValueNotValue" },
+          { "field": "key", "rule": "required" }
+        ]
+      }
+    },
+    {
+      "name": "a value cannot be a key",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address", "key": true }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "address", "rule": "embeddedValueKey" }] }
+    },
+    {
+      "name": "a value cannot declare a relation",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address", "relation": { "as": "home" } }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "address", "rule": "invalidRelation" }] }
+    },
+    {
+      "name": "immutable and notNull may stand on one value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address", "rules": [{ "type": "immutable" }, { "type": "notNull" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "immutable, notNull, range and unique may stand on a list of values",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "address", "type": "@Address", "list": true,
+                "rules": [
+                  { "type": "immutable" },
+                  { "type": "notNull" },
+                  { "type": "range", "param": { "min": 1 } },
+                  { "type": "unique" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a rule of the data belongs inside the value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address", "rules": [{ "type": "minLength", "param": 2 }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "address", "rule": "ruleType" }] }
+    },
+    {
+      "name": "enum does not fit a value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address", "rules": [{ "type": "enum", "param": ["Uppsala"] }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "address", "rule": "ruleType" }] }
+    },
+    {
+      "name": "range and unique do not fit one value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "address", "type": "@Address",
+                "rules": [{ "type": "range", "param": { "max": 2 } }, { "type": "unique" }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errors": [{ "field": "address", "rule": "ruleType" }, { "field": "address", "rule": "ruleType" }]
+      }
+    },
+    {
+      "name": "a rule of the data does not fit a list of values either",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              {
+                "name": "address", "type": "@Address", "list": true, "rules": [{ "type": "minLength", "param": 2 }]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "address", "rule": "ruleType" }] }
+    },
+    {
+      "name": "a value model that holds itself",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Tree",
+        "models": [
+          {
+            "name": "Branch",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "next", "type": "@Branch", "rules": [{ "type": "immutable" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Branch.next", "rule": "embeddedValueCycle" }] }
+    },
+    {
+      "name": "a list does not end a loop",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Tree",
+        "models": [
+          {
+            "name": "Branch",
+            "properties": [
+              { "name": "name", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "branches", "type": "@Branch", "list": true, "rules": [{ "type": "immutable" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Branch.branches", "rule": "embeddedValueCycle" }] }
+    },
+    {
+      "name": "two value models that hold each other",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Tree",
+        "models": [
+          {
+            "name": "Branch",
+            "properties": [{ "name": "leaf", "type": "@Leaf", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Leaf",
+            "properties": [{ "name": "branch", "type": "@Branch", "rules": [{ "type": "immutable" }] }]
+          }
+        ]
+      },
+      "expect": {
+        "errors": [
+          { "field": "Branch.leaf", "rule": "embeddedValueCycle" },
+          { "field": "Leaf.branch", "rule": "embeddedValueCycle" }
+        ]
+      }
+    },
+    {
+      "name": "a property that leads into a loop is not on it",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Tree",
+        "models": [
+          {
+            "name": "Tree",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "trunk", "type": "@Trunk" }]
+          },
+          {
+            "name": "Trunk",
+            "properties": [{ "name": "branch", "type": "@Branch", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Branch",
+            "properties": [{ "name": "next", "type": "@Branch", "rules": [{ "type": "immutable" }] }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Branch.next", "rule": "embeddedValueCycle" }] }
+    },
+    {
+      "name": "the same value model twice is no loop",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Tree",
+        "models": [
+          {
+            "name": "Leaf",
+            "properties": [{ "name": "colour", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Branch",
+            "properties": [
+              { "name": "left", "type": "@Leaf", "rules": [{ "type": "immutable" }] },
+              { "name": "right", "type": "@Leaf", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Tree",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "low", "type": "@Branch" },
+              { "name": "high", "type": "@Branch" },
+              { "name": "leaf", "type": "@Leaf" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "1,000 properties opened out are allowed",
+      "ask": "validateDomain", "domain": { "chain": { "length": 2, "times": 4, "width": 250 } },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "1,001 properties opened out are too many",
+      "ask": "validateDomain", "domain": { "chain": { "length": 2, "times": 7, "width": 143 } },
+      "expect": { "errors": [{ "field": "V1", "rule": "embeddedValueTooLarge" }] }
+    },
+    {
+      "name": "a chain of 40 models that each hold the next one twice",
+      "ask": "validateDomain", "domain": { "chain": { "length": 40, "times": 2, "width": 1 } },
+      "expect": {
+        "errors": [
+          { "field": "V1", "rule": "embeddedValueTooLarge" },
+          { "field": "V2", "rule": "embeddedValueTooLarge" },
+          { "field": "V3", "rule": "embeddedValueTooLarge" },
+          { "field": "V4", "rule": "embeddedValueTooLarge" },
+          { "field": "V5", "rule": "embeddedValueTooLarge" },
+          { "field": "V6", "rule": "embeddedValueTooLarge" },
+          { "field": "V7", "rule": "embeddedValueTooLarge" },
+          { "field": "V8", "rule": "embeddedValueTooLarge" },
+          { "field": "V9", "rule": "embeddedValueTooLarge" },
+          { "field": "V10", "rule": "embeddedValueTooLarge" },
+          { "field": "V11", "rule": "embeddedValueTooLarge" },
+          { "field": "V12", "rule": "embeddedValueTooLarge" },
+          { "field": "V13", "rule": "embeddedValueTooLarge" },
+          { "field": "V14", "rule": "embeddedValueTooLarge" },
+          { "field": "V15", "rule": "embeddedValueTooLarge" },
+          { "field": "V16", "rule": "embeddedValueTooLarge" },
+          { "field": "V17", "rule": "embeddedValueTooLarge" },
+          { "field": "V18", "rule": "embeddedValueTooLarge" },
+          { "field": "V19", "rule": "embeddedValueTooLarge" },
+          { "field": "V20", "rule": "embeddedValueTooLarge" },
+          { "field": "V21", "rule": "embeddedValueTooLarge" },
+          { "field": "V22", "rule": "embeddedValueTooLarge" },
+          { "field": "V23", "rule": "embeddedValueTooLarge" },
+          { "field": "V24", "rule": "embeddedValueTooLarge" },
+          { "field": "V25", "rule": "embeddedValueTooLarge" },
+          { "field": "V26", "rule": "embeddedValueTooLarge" },
+          { "field": "V27", "rule": "embeddedValueTooLarge" },
+          { "field": "V28", "rule": "embeddedValueTooLarge" },
+          { "field": "V29", "rule": "embeddedValueTooLarge" },
+          { "field": "V30", "rule": "embeddedValueTooLarge" }
+        ]
+      }
+    },
+    {
+      "name": "a long chain without doubling is small",
+      "ask": "validateDomain", "domain": { "chain": { "length": 300, "times": 1, "width": 1 } },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a model that holds no value has no limit",
+      "ask": "validateDomain", "domain": { "chain": { "length": 1, "times": 1, "width": 1001 } },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a value model that is held declares no authority",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address", "authority": "client",
+            "properties": [
+              { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Address", "rule": "embeddedValueAuthority" }] }
+    },
+    {
+      "name": "a property of a value model that is held declares no authority",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address",
+            "properties": [
+              { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "city", "type": "String", "authority": "client", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Address.city", "rule": "embeddedValueAuthority" }] }
+    },
+    {
+      "name": "the authority of a value model is said by each declaration",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address", "authority": "client",
+            "properties": [
+              { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "city", "type": "String", "authority": "client", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errors": [
+          { "field": "Address", "rule": "embeddedValueAuthority" },
+          { "field": "Address.city", "rule": "embeddedValueAuthority" }
+        ]
+      }
+    },
+    {
+      "name": "the authority of a value model is one error, however many properties hold the value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address",
+            "properties": [
+              { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "city", "type": "String", "authority": "client", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address" }
+            ]
+          },
+          {
+            "name": "Parcel",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "to", "type": "@Address" },
+              { "name": "from", "type": "@Address" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Address.city", "rule": "embeddedValueAuthority" }] }
+    },
+    {
+      "name": "the authority of a value inside a value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Point",
+            "properties": [
+              { "name": "x", "type": "Number", "authority": "client", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Address",
+            "properties": [{ "name": "at", "type": "@Point", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Point.x", "rule": "embeddedValueAuthority" }] }
+    },
+    {
+      "name": "a value model that nothing holds may declare authority",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address", "authority": "client",
+            "properties": [
+              { "name": "city", "type": "String", "authority": "client", "rules": [{ "type": "immutable" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "an entity that is held by mistake keeps its authority",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Place", "authority": "client",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "city", "type": "String", "authority": "client" }
+            ]
+          },
+          {
+            "name": "Customer",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "address", "type": "@Place" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Customer.address", "rule": "embeddedValueNotValue" }] }
+    },
+    {
+      "name": "a value model that is held declares no ephemeral",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address", "ephemeral": true,
+            "properties": [
+              { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Address", "rule": "embeddedValueEphemeral" }] }
+    },
+    {
+      "name": "a property of a value model that is held declares no ephemeral",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address",
+            "properties": [
+              { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "city", "type": "String", "ephemeral": true, "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Address.city", "rule": "embeddedValueEphemeral" }] }
+    },
+    {
+      "name": "the ephemeral of a value model is said by each declaration",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address", "ephemeral": true,
+            "properties": [
+              { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "city", "type": "String", "ephemeral": true, "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errors": [
+          { "field": "Address", "rule": "embeddedValueEphemeral" },
+          { "field": "Address.city", "rule": "embeddedValueEphemeral" }
+        ]
+      }
+    },
+    {
+      "name": "the ephemeral of a value model is one error, however many properties hold the value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address",
+            "properties": [
+              { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "city", "type": "String", "ephemeral": true, "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address" }
+            ]
+          },
+          {
+            "name": "Parcel",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "to", "type": "@Address" },
+              { "name": "from", "type": "@Address" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Address.city", "rule": "embeddedValueEphemeral" }] }
+    },
+    {
+      "name": "the ephemeral of a value inside a value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Point",
+            "properties": [{ "name": "x", "type": "Number", "ephemeral": true, "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Address",
+            "properties": [{ "name": "at", "type": "@Point", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Point.x", "rule": "embeddedValueEphemeral" }] }
+    },
+    {
+      "name": "a value model that nothing holds may declare ephemeral",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address", "ephemeral": true,
+            "properties": [
+              { "name": "city", "type": "String", "ephemeral": true, "rules": [{ "type": "immutable" }] }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "an entity that is held by mistake keeps its ephemeral",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "city", "type": "String", "ephemeral": true }
+            ]
+          },
+          {
+            "name": "Customer",
+            "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "address", "type": "@Place" }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Customer.address", "rule": "embeddedValueNotValue" }] }
+    },
+    {
+      "name": "the default authority is a declaration too",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address", "authority": "internal",
+            "properties": [
+              { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "city", "type": "String", "authority": "internal", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errors": [
+          { "field": "Address", "rule": "embeddedValueAuthority" },
+          { "field": "Address.city", "rule": "embeddedValueAuthority" }
+        ]
+      }
+    },
+    {
+      "name": "\"ephemeral\": false is a declaration too",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address", "ephemeral": false,
+            "properties": [
+              { "name": "street", "type": "String", "rules": [{ "type": "immutable" }] },
+              { "name": "city", "type": "String", "ephemeral": false, "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address" }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errors": [
+          { "field": "Address", "rule": "embeddedValueEphemeral" },
+          { "field": "Address.city", "rule": "embeddedValueEphemeral" }
+        ]
+      }
+    },
+    {
+      "name": "the property that holds a value says who writes it and whether it is stored",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address",
+            "properties": [{ "name": "city", "type": "String", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address", "authority": "client", "ephemeral": true }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "what concerns the data stays inside the value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Customers",
+        "models": [
+          {
+            "name": "Address",
+            "properties": [
+              {
+                "name": "city", "type": "String", "description": "The town.", "sensitivity": "personal",
+                "searchable": true, "deprecated": true, "extensions": { "acme.storage": { "column": "town" } },
+                "rules": [{ "type": "immutable" }]
+              },
+              {
+                "name": "distance", "type": "Number", "unit": "km",
+                "rules": [{ "type": "immutable" }, { "type": "positive" }]
+              },
+              { "name": "country", "type": "#Country", "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          { "name": "Country", "properties": [{ "name": "id", "type": "String", "key": true }] },
+          {
+            "name": "Customer",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    }
+  ]
+}

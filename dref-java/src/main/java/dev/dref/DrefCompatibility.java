@@ -4,33 +4,69 @@ import dev.regl.Range;
 import dev.regl.Rule;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.*;
 
 /**
  * Compares two {@link DrefDomain} revisions and classifies every structural and contract change as
- * {@link Severity#BREAKING} or {@link Severity#NON_BREAKING} (DRef 1.1.0 §5.4).
+ * {@link Severity#BREAKING} or {@link Severity#NON_BREAKING} (specification §5.4). A change in an
+ * extension is {@link Severity#UNKNOWN}, unless a judge given for its key tells more.
  */
 public final class DrefCompatibility {
 
     public enum Severity {
+        /** Records, readers or writers of the old revision may fail with the new one. */
         BREAKING,
-        NON_BREAKING
+        /** What worked before still works. */
+        NON_BREAKING,
+        /** DRef cannot tell: an extension means what its owner says. */
+        UNKNOWN
     }
 
+    /**
+     * One change. {@code model} is null when it is about the domain, {@code property} when it is about
+     * the model or the domain. {@code extension} is the key of the extension that changed, null when
+     * the change is about anything else.
+     */
     public record Change(
         Severity severity,
         String model,
         String property,
         String code,
-        String message
-    ) {}
+        String message,
+        String extension
+    ) {
+        public Change(Severity severity, String model, String property, String code, String message) {
+            this(severity, model, property, code, message, null);
+        }
+    }
+
+    /** What a caller knows of the extensions under one key. */
+    @FunctionalInterface
+    public interface ExtensionJudge {
+        /**
+         * Says what a change means.
+         *
+         * @param before what the extension held, null when it was added
+         * @param after  what it holds now, null when it was removed
+         * @return {@code BREAKING} or {@code NON_BREAKING}; after anything else the change stays {@code UNKNOWN}
+         */
+        Severity judge(Map<String, Object> before, Map<String, Object> after);
+    }
 
     private DrefCompatibility() {}
 
     public static List<Change> diff(DrefDomain before, DrefDomain after) {
+        return diff(before, after, Map.of());
+    }
+
+    /** As {@link #diff(DrefDomain, DrefDomain)}, with a judge for each key of the extensions the caller knows. */
+    public static List<Change> diff(DrefDomain before, DrefDomain after, Map<String, ExtensionJudge> judges) {
         List<Change> changes = new ArrayList<>();
         Map<String, DomainModel> beforeModels = indexModels(before);
         Map<String, DomainModel> afterModels = indexModels(after);
+        diffExtensions(null, null, before == null ? Map.of() : before.extensions(),
+                after == null ? Map.of() : after.extensions(), judges, changes);
 
         for (DomainModel bm : beforeModels.values()) {
             DomainModel am = afterModels.get(bm.name());
@@ -39,7 +75,7 @@ public final class DrefCompatibility {
                         "Model '" + bm.name() + "' was removed."));
                 continue;
             }
-            diffModel(bm, am, changes);
+            diffModel(bm, am, judges, changes);
         }
         for (DomainModel am : afterModels.values()) {
             if (!beforeModels.containsKey(am.name())) {
@@ -50,21 +86,22 @@ public final class DrefCompatibility {
         return List.copyOf(changes);
     }
 
+    /** Whether every change is {@code NON_BREAKING}: one that DRef cannot tell is not known to be compatible. */
     public static boolean isCompatible(List<Change> changes) {
-        return changes.stream().noneMatch(c -> c.severity() == Severity.BREAKING);
+        return changes.stream().allMatch(c -> c.severity() == Severity.NON_BREAKING);
     }
 
     private static Map<String, DomainModel> indexModels(DrefDomain domain) {
         Map<String, DomainModel> map = new LinkedHashMap<>();
         if (domain != null) {
             for (DomainModel m : domain.models()) {
-                if (m.name() != null) map.put(m.name(), m);
+                if (m.name() != null) map.putIfAbsent(m.name(), m);
             }
         }
         return map;
     }
 
-    private static void diffModel(DomainModel before, DomainModel after, List<Change> changes) {
+    private static void diffModel(DomainModel before, DomainModel after, Map<String, ExtensionJudge> judges, List<Change> changes) {
         String m = before.name();
         if (!Objects.equals(before.scope(), after.scope())) {
             changes.add(new Change(Severity.BREAKING, m, null, "modelScopeChanged",
@@ -82,6 +119,12 @@ public final class DrefCompatibility {
                     after.deprecated() ? "modelDeprecated" : "modelUndeprecated",
                     after.deprecated() ? "Model '" + m + "' was marked deprecated." : "Model '" + m + "' deprecation was removed."));
         }
+        if (before.isEphemeral() != after.isEphemeral()) {
+            changes.add(new Change(after.isEphemeral() ? Severity.BREAKING : Severity.NON_BREAKING, m, null,
+                    after.isEphemeral() ? "modelMadeEphemeral" : "modelMadeDurable",
+                    "Model '" + m + "' became " + (after.isEphemeral() ? "ephemeral." : "durable.")));
+        }
+        diffExtensions(m, null, before.extensions(), after.extensions(), judges, changes);
         if (!Objects.equals(blankToNull(before.display()), blankToNull(after.display()))) {
             changes.add(new Change(Severity.NON_BREAKING, m, null, "modelDisplayChanged",
                     "Model '" + m + "' display template changed."));
@@ -92,14 +135,38 @@ public final class DrefCompatibility {
         }
 
         diffMappings(m, before.mapsFrom(), after.mapsFrom(), changes);
-        diffProperties(before, after, changes);
+        diffProperties(before, after, judges, changes);
+    }
+
+    /** One change for each key whose extension is not the same: added, removed, or with something else in it. */
+    private static void diffExtensions(String m, String p, Map<String, Object> before, Map<String, Object> after,
+                                       Map<String, ExtensionJudge> judges, List<Change> changes) {
+        Set<String> keys = new LinkedHashSet<>(before.keySet());
+        keys.addAll(after.keySet());
+        for (String key : keys) {
+            Object b = before.get(key);
+            Object a = after.get(key);
+            if (Values.equal(b, a)) continue;
+            String where = m == null ? "the domain" : "'" + (p == null ? m : m + "." + p) + "'";
+            changes.add(new Change(judge(judges.get(key), b, a), m, p, "extensionChanged",
+                    "Extension '" + key + "' of " + where + " was "
+                            + (b == null ? "added." : a == null ? "removed." : "changed."), key));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Severity judge(ExtensionJudge judge, Object before, Object after) {
+        boolean objects = (before == null || before instanceof Map<?, ?>) && (after == null || after instanceof Map<?, ?>);
+        Severity said = judge == null || !objects ? null
+                : judge.judge((Map<String, Object>) before, (Map<String, Object>) after);
+        return said == null ? Severity.UNKNOWN : said;
     }
 
     private static void diffTtl(String m, String beforeTtl, String afterTtl, List<Change> changes) {
-        Long b = parseTtlSafe(beforeTtl);
-        Long a = parseTtlSafe(afterTtl);
+        BigInteger b = parseTtlSafe(beforeTtl);
+        BigInteger a = parseTtlSafe(afterTtl);
         if (Objects.equals(b, a)) return;
-        if (a != null && (b == null || a < b)) {
+        if (a != null && (b == null || a.compareTo(b) < 0)) {
             changes.add(new Change(Severity.BREAKING, m, null, "ttlShortened",
                     "Model '" + m + "' ttl shortened from " + (beforeTtl == null ? "none" : beforeTtl)
                             + " to " + afterTtl + "."));
@@ -111,10 +178,10 @@ public final class DrefCompatibility {
     }
 
     private static void diffCount(String m, Range before, Range after, List<Change> changes) {
-        Integer bMin = before != null ? before.min() : null;
-        Integer aMin = after != null ? after.min() : null;
-        if (!Objects.equals(bMin, aMin)) {
-            if (aMin != null && (bMin == null || aMin > bMin)) {
+        int bMin = minOf(before);
+        int aMin = minOf(after);
+        if (bMin != aMin) {
+            if (aMin > bMin) {
                 changes.add(new Change(Severity.BREAKING, m, null, "countMinRaised",
                         "Model '" + m + "' count.min raised from " + bMin + " to " + aMin + "."));
             } else {
@@ -133,6 +200,11 @@ public final class DrefCompatibility {
                         "Model '" + m + "' count.max raised from " + bMax + " to " + aMax + "."));
             }
         }
+    }
+
+    /** What a range starts at: 0 when it does not say. */
+    private static int minOf(Range range) {
+        return range == null || range.min() == null ? 0 : range.min();
     }
 
     private static void diffMappings(String m, List<MappingDefinition> before, List<MappingDefinition> after,
@@ -155,12 +227,12 @@ public final class DrefCompatibility {
         }
     }
 
-    private static void diffProperties(DomainModel before, DomainModel after, List<Change> changes) {
+    private static void diffProperties(DomainModel before, DomainModel after, Map<String, ExtensionJudge> judges, List<Change> changes) {
         String m = before.name();
         Map<String, Property> bProps = new LinkedHashMap<>();
-        for (Property p : before.properties()) bProps.put(p.name(), p);
+        for (Property p : before.properties()) bProps.putIfAbsent(p.name(), p);
         Map<String, Property> aProps = new LinkedHashMap<>();
-        for (Property p : after.properties()) aProps.put(p.name(), p);
+        for (Property p : after.properties()) aProps.putIfAbsent(p.name(), p);
 
         for (Property bp : bProps.values()) {
             Property ap = aProps.get(bp.name());
@@ -169,7 +241,7 @@ public final class DrefCompatibility {
                         "Property '" + m + "." + bp.name() + "' was removed."));
                 continue;
             }
-            diffProperty(before, after, bp, ap, changes);
+            diffProperty(before, after, bp, ap, judges, changes);
         }
         for (Property ap : aProps.values()) {
             if (!bProps.containsKey(ap.name())) {
@@ -184,7 +256,8 @@ public final class DrefCompatibility {
         }
     }
 
-    private static void diffProperty(DomainModel bm, DomainModel am, Property bp, Property ap, List<Change> changes) {
+    private static void diffProperty(DomainModel bm, DomainModel am, Property bp, Property ap,
+                                     Map<String, ExtensionJudge> judges, List<Change> changes) {
         String m = bm.name();
         String p = bp.name();
         if (bp.type() != ap.type()) {
@@ -195,6 +268,11 @@ public final class DrefCompatibility {
             changes.add(new Change(Severity.BREAKING, m, p, "propertyReferenceChanged",
                     "Property '" + m + "." + p + "' reference target changed from '"
                             + bp.referenceModelName() + "' to '" + ap.referenceModelName() + "'."));
+        }
+        if (!Objects.equals(bp.embeddedModelName(), ap.embeddedModelName())) {
+            changes.add(new Change(Severity.BREAKING, m, p, "propertyEmbeddedValueChanged",
+                    "Property '" + m + "." + p + "' embedded value changed from '"
+                            + bp.embeddedModelName() + "' to '" + ap.embeddedModelName() + "'."));
         }
         if (bp.list() != ap.list()) {
             changes.add(new Change(Severity.BREAKING, m, p, "propertyListChanged",
@@ -221,8 +299,9 @@ public final class DrefCompatibility {
                     "Property '" + m + "." + p + "' effective authority changed from '"
                             + bAuth.getValue() + "' to '" + aAuth.getValue() + "'."));
         }
-        Sensitivity bSens = bp.effectiveSensitivity();
-        Sensitivity aSens = ap.effectiveSensitivity();
+        // The property's own: a change inside an embedded value is told on the value's model.
+        Sensitivity bSens = bp.ownSensitivity();
+        Sensitivity aSens = ap.ownSensitivity();
         if (bSens != aSens) {
             changes.add(new Change(aSens.isStricterThan(bSens) ? Severity.BREAKING : Severity.NON_BREAKING, m, p,
                     aSens.isStricterThan(bSens) ? "sensitivityTightened" : "sensitivityRelaxed",
@@ -234,6 +313,16 @@ public final class DrefCompatibility {
                     ap.deprecated() ? "propertyDeprecated" : "propertyUndeprecated",
                     "Property '" + m + "." + p + "' " + (ap.deprecated() ? "was marked deprecated." : "deprecation was removed.")));
         }
+        boolean bEph = bp.effectiveEphemeral(bm);
+        boolean aEph = ap.effectiveEphemeral(am);
+        if (bEph != aEph) {
+            // The records stored so far do not have it: that breaks a required property, unless there are none.
+            boolean missing = ap.required() && !bm.durable().properties().isEmpty();
+            changes.add(new Change(aEph || missing ? Severity.BREAKING : Severity.NON_BREAKING, m, p,
+                    aEph ? "propertyMadeEphemeral" : "propertyMadeDurable",
+                    "Property '" + m + "." + p + "' became " + (aEph ? "ephemeral." : "durable.")));
+        }
+        diffExtensions(m, p, bp.extensions(), ap.extensions(), judges, changes);
         if (!Objects.equals(blankToNull(bp.unit()), blankToNull(ap.unit()))) {
             changes.add(new Change(Severity.NON_BREAKING, m, p, "propertyUnitChanged",
                     "Property '" + m + "." + p + "' unit changed."));
@@ -307,14 +396,13 @@ public final class DrefCompatibility {
                     "Rule '" + code + "' on '" + m + "." + p + "' severity changed to "
                             + (a.warnOnly() ? "warn." : "error.")));
         }
-        if (DrefValidator.valuesEqual(b.value(), a.value())) return;
+        if (sameParameter(b.value(), a.value())) return;
         if (a.warnOnly()) {
             changes.add(new Change(Severity.NON_BREAKING, m, p, "ruleChanged",
                     "Warning rule '" + code + "' on '" + m + "." + p + "' changed."));
             return;
         }
-        Boolean tightened = isParamTightened(code, b.value(), a.value());
-        if (Boolean.FALSE.equals(tightened)) {
+        if (acceptsAll(code, b.value(), a.value())) {
             changes.add(new Change(Severity.NON_BREAKING, m, p, "ruleRelaxed",
                     "Rule '" + code + "' on '" + m + "." + p + "' was relaxed."));
         } else {
@@ -323,36 +411,36 @@ public final class DrefCompatibility {
         }
     }
 
-    /** Returns {@code Boolean.TRUE} if strictly tighter, {@code Boolean.FALSE} if relaxed, or {@code null} if unknown. */
-    private static Boolean isParamTightened(String code, Object b, Object a) {
-        if ("enum".equals(code) && b instanceof List<?> bl && a instanceof List<?> al) {
-            Set<String> bs = new HashSet<>();
-            for (Object o : bl) bs.add(String.valueOf(o));
-            Set<String> as = new HashSet<>();
-            for (Object o : al) as.add(String.valueOf(o));
-            return as.containsAll(bs) ? Boolean.FALSE : Boolean.TRUE;
-        }
-        if (b instanceof Number bn && a instanceof Number an) {
-            int cmp = toDecimal(an).compareTo(toDecimal(bn));
-            return switch (code) {
-                case "maxLength", "lessThan", "lessThanOrEqual" -> cmp < 0 ? Boolean.TRUE : Boolean.FALSE;
-                case "minLength", "greaterThan", "greaterThanOrEqual" -> cmp > 0 ? Boolean.TRUE : Boolean.FALSE;
-                default -> null;
-            };
-        }
+    private static boolean sameParameter(Object b, Object a) {
         if (b instanceof Range br && a instanceof Range ar) {
-            boolean minRaised = ar.min() != null && (br.min() == null || ar.min() > br.min());
-            boolean maxLowered = ar.max() != null && (br.max() == null || ar.max() < br.max());
-            return (minRaised || maxLowered) ? Boolean.TRUE : Boolean.FALSE;
+            return minOf(br) == minOf(ar) && Objects.equals(br.max(), ar.max());
         }
-        if (b instanceof String bs && a instanceof String as) {
-            return switch (code) {
-                case "before" -> as.compareTo(bs) < 0 ? Boolean.TRUE : Boolean.FALSE;
-                case "after" -> as.compareTo(bs) > 0 ? Boolean.TRUE : Boolean.FALSE;
-                default -> null;
-            };
+        return Values.equal(b, a);
+    }
+
+    /**
+     * Whether a rule accepts with the parameter {@code after} all it did with {@code before}. False when
+     * that cannot be told, as with a parameter that names a sibling property.
+     */
+    private static boolean acceptsAll(String code, Object before, Object after) {
+        if (RuleParameters.sibling(before) != null || RuleParameters.sibling(after) != null) return false;
+        if (before instanceof Range b && after instanceof Range a) {
+            return minOf(a) <= minOf(b) && (a.max() == null || (b.max() != null && a.max() >= b.max()));
         }
-        return null;
+        return switch (code) {
+            case "enum" -> before instanceof Collection<?> b && after instanceof Collection<?> a && new HashSet<Object>(a).containsAll(b);
+            case "maxLength", "lessThan", "lessThanOrEqual", "before" -> isUpTo(before, after);
+            case "minLength", "greaterThan", "greaterThanOrEqual", "after" -> isUpTo(after, before);
+            default -> false;
+        };
+    }
+
+    /** Whether {@code low} is not above {@code high}: two numbers, or two texts. */
+    private static boolean isUpTo(Object low, Object high) {
+        if (Values.comparable(low) instanceof BigDecimal l && Values.comparable(high) instanceof BigDecimal h) {
+            return l.compareTo(h) <= 0;
+        }
+        return low instanceof String l && high instanceof String h && l.compareTo(h) <= 0;
     }
 
     private static Map<String, List<Rule>> groupRules(List<Rule> rules) {
@@ -366,27 +454,18 @@ public final class DrefCompatibility {
     private static boolean containsEquivalentRule(List<Rule> list, Rule target) {
         for (Rule r : list) {
             if (r.code().equals(target.code()) && r.warnOnly() == target.warnOnly()
-                    && DrefValidator.valuesEqual(r.value(), target.value())) {
+                    && sameParameter(r.value(), target.value())) {
                 return true;
             }
         }
         return false;
     }
 
-    private static BigDecimal toDecimal(Number n) {
-        if (n instanceof BigDecimal bd) return bd;
-        if (n instanceof Byte || n instanceof Short || n instanceof Integer || n instanceof Long) {
-            return BigDecimal.valueOf(n.longValue());
-        }
-        return BigDecimal.valueOf(n.doubleValue());
-    }
-
-    private static Long parseTtlSafe(String ttl) {
-        if (ttl == null || ttl.isBlank() || !DrefDuration.isValid(ttl)) return null;
-        return DrefDuration.parseSeconds(ttl);
+    private static BigInteger parseTtlSafe(String ttl) {
+        return DrefDuration.isValid(ttl) ? DrefDuration.seconds(ttl) : null;
     }
 
     private static String blankToNull(String s) {
-        return s == null || s.isBlank() ? null : s.trim();
+        return Values.isBlank(s) ? null : Values.trim(s);
     }
 }

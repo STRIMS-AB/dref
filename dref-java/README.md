@@ -27,8 +27,9 @@ implementation 'dev.dref:dref-validator:0.2.1'
 ## 1. Defining a Model
 
 `DomainModel` carries the model name plus its `authority`, `ttl`, `count`, `scope`, `mapsFrom`,
-`properties`, `description`, `display`, and `deprecated` flag. Its architectural classification
-is **derived**, not declared (DRef 1.1.0 §2.2), and `model.classify()` returns `ModelType`:
+`properties`, `description`, `display`, `extensions`, and its `deprecated` and `ephemeral` flags.
+Its architectural classification is **derived**, not declared (specification §2.2), and
+`model.classify()` returns `ModelType`:
 
 - **`CONFIGURATION`** — declares a bounded `count` range and either has no `key` or caps instances
   at `count.max == 1` (a keyed model with `new Range(0, 50000)` remains a bounded `ENTITY`).
@@ -83,21 +84,28 @@ composite `key` properties.
 
 ### Parsing a full domain document (`DrefDomain.from`)
 
-`DrefDomain.from(Map)` reads a JSON-shaped Domain Document — `defaults`, `scopes`, `models` — in
-one call. It expands **domain field types** (`defaults.fields`) into their concrete
+`DrefDomain.from(Map)` reads a JSON-shaped Domain Document — `defaults`, `scopes`, `models`,
+`extensions` — in one call. It expands **domain field types** (`defaults.fields`) into their concrete
 builtin-backed form at parse time: a property whose `type` names a declared field type resolves
 to that field type's builtin type, effective `list` flag, rules (field type rules first, then the
 property's own), and semantic defaults (`searchable`, `sensitivity`, `unit`, overridden by the
-property). An unresolvable reference — undeclared field type, unknown base, a cycle, or a name
-shadowing a builtin — throws an `IllegalArgumentException`. The resolved definitions are exposed
-via `domain.fieldTypes()`. A **model reference** (`#Customer`) resolves to the referenced key's
-builtin type and follows that key's rules: its field type's, then its own, then the reference's
-own (`immutable` and `$field` rules stay with the key).
+property). The resolved definitions are exposed via `domain.fieldTypes()`. A **model reference**
+(`#Customer`) resolves to the referenced key's builtin type and follows that key's rules: its field
+type's, then its own, then the reference's own (`immutable` and `$field` rules stay with the key).
+
+A document that cannot be read throws an `IllegalArgumentException` that says where it is wrong: a
+text where a list belongs (`models[0].properties[1].rules must be a list, but got 'email'.`), an
+undeclared field type, an unknown base, a cycle, a name shadowing a builtin, or a rule with a wrong
+parameter. Names are read exactly as the specification writes them: `String` is a type, `string`
+is not. An attribute that DRef does not have, such as a misspelled one, is ignored: only the JSON
+Schema (`https://dref.dev/schemas/v1/domain.json`) refuses it.
 
 `domain.validate()` (and `DrefValidator.validateModel`) reports every rule that cannot run on its
-property (`unknownRule`, `ruleType`, `rulePattern`; specification §4.7), and checks that every
-`mapsFrom` field mapping targets a property declared on its containing model
-(`unknownMappingTarget` on `mapsFrom.<mappingName>`).
+property (`unknownRule`, `ruleType`, `rulePattern`, `param`; specification §4.7), and checks that
+every `mapsFrom` field mapping targets a property declared on its containing model
+(`unknownMappingTarget` on `mapsFrom.<mappingName>`). `domain.validate()` also checks what the
+models say of one another: references, relations and embedded values. The specification lists every
+error in §5.6.
 
 ```java
 import dev.dref.*;
@@ -109,6 +117,100 @@ Map<String, DomainFieldType> fieldTypes = domain.fieldTypes(); // name -> resolv
 DomainModel user = domain.model("User");
 ValidationResult result = domain.validate();                   // domain + every model (+ mapsFrom)
 ```
+
+### Embedded values
+
+A property can hold the data of another model itself, such as an address or an amount of money. In a
+domain document its type is `@Address`; with the builders it is `Property.embedded(...)`. The model
+it holds must be a value: no `key`, and every property `immutable`.
+
+```java
+import dev.dref.*;
+import dev.regl.ValidationResult;
+import java.util.Map;
+
+DrefDomain shop = DrefDomain.builder("Shop")
+    .model(DomainModel.builder("Address")
+        .property(Property.builder("street", FieldType.STRING)
+            .required(true).immutable().sensitivity(Sensitivity.PERSONAL).build())
+        .property(Property.builder("city", FieldType.STRING)
+            .required(true).immutable().build())
+        .build())
+    .model(DomainModel.builder("Buyer")
+        .display("{id}, {address.city}")
+        .property(Property.builder("id", FieldType.STRING).required(true).key(true).build())
+        .property(Property.embedded("address", "Address").build())
+        .property(Property.embedded("deliveries", "Address").list(true).range(0, 5).build())
+        .build())
+    .build();
+
+shop.validate().isValid();   // true
+
+DomainModel buyer = shop.model("Buyer");
+ValidationResult result = DrefValidator.validateInstance(
+    Map.of("id", "b_1", "address", Map.of("street", "Storgatan 1")), buyer);
+result.errors();             // [ValidationError[field=address.city, rule=required, ...]]
+```
+
+- **Take the model from its domain**, as with `shop.model("Buyer")` above. It finds `Address` in the
+  domain each time a record is checked, so after `removeModel` and `addModel` the new definition
+  counts. A model that is in no domain knows only the name of the value it holds, and a record with
+  such a value is refused (`unknownEmbeddedValue`). To use a model without a domain, give it the
+  value's model instead of the name: `Property.embedded("address", address)`.
+- **Who may write it, and whether it is stored,** is said by the property that holds the value, with
+  `authority` and `ephemeral`. The value's own model declares neither. A property that holds a value
+  cannot be a `key`.
+- **Sensitivity** goes up to the property that holds the value: `effectiveSensitivity()` of
+  `address` is `PERSONAL`, because `street` is.
+- `domain.validate()` refuses a value that leads back to itself (`embeddedValueCycle`) and a model
+  with more than 1,000 properties when its values are opened out (`embeddedValueTooLarge`).
+
+### What is never stored
+
+`ephemeral(true)` marks what lives in memory or on the wire only: a property, or a whole model. A
+property follows its model unless it says otherwise. A live record is checked against the model, and
+a stored one against `model.durable()`, the same model without its ephemeral properties:
+
+```java
+import dev.dref.*;
+import java.util.Map;
+
+DomainModel run = DomainModel.builder("Run")
+    .property(Property.builder("id", FieldType.STRING).required(true).key(true).build())
+    .property(Property.builder("distance", FieldType.NUMBER).unit("m").build())
+    .property(Property.builder("speed", FieldType.NUMBER).required(true).ephemeral(true).build())
+    .build();
+
+Map<String, Object> live = Map.of("id", "run_7", "distance", 1240, "speed", 3.5);
+Map<String, Object> stored = Map.of("id", "run_7", "distance", 1240);
+
+DrefValidator.validateInstance(live, run).isValid();               // true
+DrefValidator.validateInstance(stored, run).isValid();             // false — speed is required
+DrefValidator.validateInstance(stored, run.durable()).isValid();   // true
+```
+
+A `key` cannot be ephemeral, unless its whole model is (`ephemeralKey`).
+
+### Extensions
+
+A domain, a model and a property each take `extensions`, where your own tools keep what they need to
+know. A key is `<owner>.<name>` in lowercase, and its value is an object. DRef keeps them as they
+are, and no check of a record looks at them.
+
+```java
+import dev.dref.FieldType;
+import dev.dref.Property;
+import java.util.Map;
+
+Property placedAt = Property.builder("placedAt", FieldType.DATETIME)
+    .extension("acme.storage", Map.of("column", "placed_at"))
+    .build();
+
+placedAt.extensions().get("acme.storage");   // {column=placed_at}
+```
+
+`domain.validate()` reports any other key or value as `extensionFormat`, and also a key that starts
+with `dref.`: those are reserved for the specification.
 
 ## 2. Validating Instances
 
@@ -137,15 +239,23 @@ if (!result.isValid()) {
 }
 ```
 
+The `field` of an error says where it is: `email`, `tags[2]`, `address.city`. Its `rule` is the type
+of the rule that refuses the value (`email`, `maxLength`), or one of `required`, `type`, `format`
+and `unknownEmbeddedValue`.
+
+A property is unset when it is absent, `null` or the empty text `""` (on a list or an embedded value,
+`""` is a wrong type). An unset property that is `required` is one `required` error. On any other,
+only the rule `notNull` is checked, which refuses an absent property and `null`.
+
 Each value's runtime type is matched against the property's `FieldType` — a wrong scalar type is
 a `type` error regardless of path (map, POJO, or per-list element), e.g. `"12.5"` on a `Number`
 property, `80.5` on an `Integer` property, or `42` on a `String` property. Temporal types accept
-a `String` or a parsed date/time value (`java.time.*`); the domain-`formats` overload additionally
-checks temporal `String` values lexically (a `DateTime` in the ISO form may carry a fraction of a
-second, one to nine digits: `2026-09-08T10:00:00.250Z`) and, when the domain declares an
-`epoch`/`epochMillis` format for a temporal type, accepts whole `Number` values instead (a
-fractional number is a `format` error). Named formats `iso8601`/`epoch`/`epochMillis` are honored
-for `date`, `time`, and `dateTime` alike.
+a `String` or the parsed value (`java.time.*`), which counts as its text in the domain's format; the
+domain-`formats` overload additionally checks temporal `String` values lexically (a `DateTime` in the
+ISO form may carry a fraction of a second, one to nine digits: `2026-09-08T10:00:00.250Z`) and, when
+the domain declares an `epoch`/`epochMillis` format for a temporal type, accepts whole `Number`
+values instead (a fractional number is a `format` error). Named formats
+`iso8601`/`epoch`/`epochMillis` are honored for `date`, `time`, and `dateTime` alike.
 
 ### Warning-severity rules
 
@@ -235,9 +345,11 @@ DrefValidator.validateWrite(Map.of("username", "ada", "emailVerified", true),
 ```
 
 For full-object updates (`PUT`), pass the `previous` record so `authority` and `immutable` are
-checked only on properties added, removed, or changed. Pass `requireUnowned = false` to skip
-`required` checks on fields owned by another authority (for example, internal-owned fields filled
-in by a backend handler after validating a client request):
+checked only on properties added, removed, or changed. Numbers are compared by their value (`1` and
+`1.0` are equal), lists in order, and objects whatever the order of their keys. An embedded value is
+written whole: when anything in it changes, the property that holds it has changed. Pass
+`requireUnowned = false` to skip `required` and `notNull` on fields owned by another authority (for
+example, internal-owned fields filled in by a backend handler after validating a client request):
 
 ```java
 DrefValidator.validateWrite(data, previous, userModel, Formats.ISO, ModelAuthority.CLIENT);
@@ -252,7 +364,8 @@ instances, with `OrThrow` and callback overloads mirroring `validateInstance`.
 
 Values are read via getters (`getX()`, `isX()`), record accessors, and public fields, then matched
 against the model. Java values are checked against the expected `FieldType`, so a `String` where
-a `Number` is expected is reported as a `type` error.
+a `Number` is expected is reported as a `type` error. An enum constant counts as its name. An object
+that a property holds as an embedded value is read in the same way, alone or in a list.
 
 ```java
 import dev.dref.*;
@@ -323,13 +436,43 @@ ValidationResult ok = DrefValidator.validateInstance(new Customer("c_1", "ada@ex
 `dev.regl.rules`, mirroring the `Property.Builder` methods (`@MinLength(2)`, `@Email`,
 `@Range(min = 1, max = 10)`, `@Unique`, `@AllowedValues({...})`, `@PositiveInteger`, `@IsTrue`,
 and so on). There is no `@Immutable` annotation — immutability is a DRef write-guard declared with
-`Property.builder(...).immutable()` or `{ "type": "immutable" }` in a domain document.
+`Property.builder(...).immutable()` or `{ "type": "immutable" }` in a domain document. A class
+without a `key` is a value, so all its properties are immutable.
 
 A `@Property(name = ...)` renames the model property and is respected by introspection. The
 property `type` defaults to inference from the Java type (`String`, numeric primitives/`Number` →
 `Number`, `boolean` → `Boolean`, `LocalDate` → `Date`, `LocalTime` → `Time`, `Instant` →
 `DateTime`, `List<String>` → `String` + `list`), or can be set explicitly:
 `@Property(type = FieldType.INTEGER)`.
+
+A member whose own class is annotated with `@Model` holds an embedded value, and so does a list or an
+array of such a class:
+
+```java
+import dev.dref.DrefValidator;
+import dev.dref.annotation.Model;
+import dev.dref.annotation.Property;
+import dev.regl.ValidationResult;
+import java.util.List;
+
+@Model
+record Address(
+    @Property(required = true) String street,
+    @Property(required = true) String city) {}
+
+@Model
+record Buyer(
+    @Property(required = true, key = true) String id,
+    @Property Address address,
+    @Property List<Address> deliveries) {}
+
+Buyer buyer = new Buyer("b_1", new Address("Storgatan 1", null), List.of());
+ValidationResult result = DrefValidator.validateInstance(buyer);
+result.errors();   // [ValidationError[field=address.city, rule=required, ...]]
+```
+
+`DrefModel.build(Buyer.class)` finds the model of `Address` by itself. A `DrefDomain` takes both
+models, like any others.
 
 > **Naming note:** `dev.dref.annotation.Property` (annotation) shadows the `dev.dref.Property`
 > record (used by `Property.builder`) if you import both in one file. When a file uses both the
@@ -385,6 +528,10 @@ Formats commerceFormats = new Formats("YYYY-MM-DD", "HH:mm:ss", "YYYY-MM-DDTHH:m
 DrefMapper.map(stripe, mapping, null, paymentIntentModel, commerceFormats);
 ```
 
+- A target may be a property inside an embedded value, such as `.field("ship_city", "address.city")`.
+  This needs the target model, which says that `address` holds a value. A field that comes out `null`
+  is then left out, so a payload without an address does not make an empty one.
+
 - Custom transforms resolve through a `customResolver`: `Function<String, Function<Object, Object>>`
   keyed by the free-text parameter.
 
@@ -397,7 +544,7 @@ Function<String, Function<Object, Object>> resolver = name -> value ->
 MappingResult result = DrefMapper.map(source, mapping, resolver);
 ```
 
-## 4. DRef 1.1.0 Helpers
+## 4. Helpers
 
 - **Display labels (`DrefDisplay`)** — format a model's `display` property name or `{property}`
   template against an instance map, and validate or inspect template references:
@@ -405,6 +552,9 @@ MappingResult result = DrefMapper.map(source, mapping, resolver);
   String label = DrefDisplay.format("{firstName} {lastName}", Map.of("firstName", "Ada", "lastName", "Lovelace"));
   // "Ada Lovelace"
   ```
+  A name may lead into an embedded value: `{address.city}`. Numbers are written in plain digits (`20`,
+  not `20.0`), and the elements of a list with `, ` between them. The label is `null` when nothing in
+  it has a value.
 - **Relations (`PropertyRelation`)** — attach optional `as`, `description`, `inverse`, and
   `inverseDescription` metadata to a `#Model` reference property. When `as` is omitted,
   `PropertyRelation.defaultAs("customerId")` returns `"customer"` (`"tagIds"` → `"tags"`), or
@@ -416,15 +566,53 @@ MappingResult result = DrefMapper.map(source, mapping, resolver);
   long seconds = DrefDuration.parseSeconds("3M");   // 7_776_000L
   ```
 - **Semantic defaults (`Property`)** — `effectiveSensitivity()` returns the property's
-  `Sensitivity` (`PUBLIC`, `INTERNAL`, `PERSONAL`, `SECRET`, defaulting to `INTERNAL`).
-  `effectiveSearchable()` returns `false` for `SECRET` properties, otherwise the explicit
-  `searchable` flag, defaulting to `true` only for non-reference `FieldType.STRING` properties.
+  `Sensitivity` (`PUBLIC`, `INTERNAL`, `PERSONAL`, `SECRET`, defaulting to `INTERNAL`), and for an
+  embedded value the highest of its own and of everything inside it. `effectiveSearchable()` returns
+  `false` for `SECRET` properties, otherwise the explicit `searchable` flag, defaulting to `true` only
+  for `FieldType.STRING` properties that are neither a reference nor an embedded value.
 - **Compatibility diffing (`DrefCompatibility`)** — compare two `DrefDomain` versions and classify
   each change as `BREAKING` or `NON_BREAKING`:
   ```java
   List<DrefCompatibility.Change> changes = DrefCompatibility.diff(before, after);
   boolean compatible = DrefCompatibility.isCompatible(changes);
   ```
+  A change in an extension is `UNKNOWN`, since only its owner knows what it means, and
+  `isCompatible` is `false` then. Give a judge for each key you know:
+  ```java
+  DrefCompatibility.ExtensionJudge storage = (was, is) ->
+      was == null ? DrefCompatibility.Severity.NON_BREAKING : DrefCompatibility.Severity.BREAKING;
+  DrefCompatibility.diff(before, after, Map.of("acme.storage", storage));
+  ```
+
+## 5. Coming from 0.2
+
+The methods of 0.2 are all there. These answers are different:
+
+- **Errors have the name of the rule.** `RULE_FAILED` is now the rule's type, such as `email`, or
+  `required`. `TYPE_MISMATCH` and `NOT_A_LIST` are now `type`. The second element of a list is at
+  `tags[1]`, where it was at `tags.1`.
+- **The empty text is unset.** `""` is refused on a `required` property, and on any other its rules
+  are not checked.
+- **Names are exact.** The type `string` and the format `ISO8601` were read as `String` and
+  `iso8601`. Now the type is refused, and the format is a pattern like any other.
+- **A document with something wrong in it is not read**: a `maxLength` of `2.5`, an empty `enum`, a text
+  where a list, a number or `true` belongs, a `version` that is a number. Such parts were dropped or
+  turned into something else. The words of `authority`, `sensitivity` and `severity` are read exactly
+  too: `Client` is refused.
+- **A rule that does not fit its property**, such as `positive` on a `String`, is an error on each record that
+  has the property. The check threw an exception. `validate()` reports it on the model as `ruleType`, as before.
+- **`notNull` refuses an absent property**, not only `null`. A client that sends part of a record now
+  gets this error for what it leaves out.
+- **Lists**: `null` in a list is a `type` error, and `unique` refuses `[1, 1.0]`, since numbers are
+  equal by their value.
+- **Annotated classes**: a class without a `key` is a value, so every property of it is `immutable`,
+  and a write that changes one is refused. A record that changes, such as the settings of an account,
+  needs a `key`. A member whose class is annotated with `@Model` is an embedded value. It was a `String`.
+- **The rules of a property with a dot in its name** are checked. They were not.
+- **Labels** write `20.0` as `20` and a list without brackets, and leave out an object.
+- **`validate()`** says `unknownModelReference` where it said `unknownRelationTarget`, and tells the
+  second scope of a name at `scopes[<name>]`.
+- **`DrefCompatibility.Severity`** has a third constant, `UNKNOWN`, for a change in an extension.
 
 ---
 

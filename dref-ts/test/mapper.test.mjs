@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapInstance, applyTransform, validateMappingDefinition } from '../dist/index.js';
+import { readFileSync } from 'node:fs';
+import { mapInstance, applyTransform, validateMappingDefinition, validateModel } from '../dist/index.js';
 
 const stripePaymentIntentMapping = {
   name: 'Stripe PaymentIntent',
@@ -120,7 +121,7 @@ test('validateMappingDefinition: multi-field from rules', () => {
     fields: [{ from: 'a', to: 'x' }, { from: ['a', 'b'], to: 'y' }],
   });
   assert.equal(duplicate.isValid, false);
-  assert.ok(duplicate.errors.some(e => e.rule === 'duplicateField'), JSON.stringify(duplicate.errors));
+  assert.ok(duplicate.errors.some(e => e.field === 'a' && e.rule === 'duplicateFrom'), JSON.stringify(duplicate.errors));
 });
 
 test('mapInstance: default/constant fill missing values', () => {
@@ -234,6 +235,32 @@ test('applyTransform: catalog transforms', () => {
   assert.equal(applyTransform('anything', { type: 'constant', param: 'fixed' }), 'fixed');
 });
 
+test('validateModel: every transform of the catalogue takes its parameter and no other', () => {
+  const catalog = JSON.parse(readFileSync(new URL('../../dref-spec/transformations-catalog.json', import.meta.url), 'utf8'));
+  const right = { string: 'YYYY', number: 2.5, integer: 2, any: [1], object: { pattern: 'a', start: 1 } };
+  const wrong = { string: 5, number: '2.5', integer: 2.5, object: 'a' };
+  const check = (...steps) => validateModel({
+    name: 'Row',
+    properties: [{ name: 'id', type: 'String', key: true }],
+    mapsFrom: [{ name: 'M', fields: [{ from: 'id', transform: steps }] }]
+  }).errors.map(e => `${e.field} ${e.rule}`);
+
+  for (const { id, parameterType, requiresParameter } of Object.values(catalog.categories).flat()) {
+    if (!requiresParameter) {
+      assert.deepEqual(check(id, { type: id }, { type: id, param: null }), [], `${id} takes none`);
+      assert.deepEqual(check({ type: id, param: 'x' }), ['mapsFrom.M param'], `${id} refuses one`);
+      continue;
+    }
+    assert.deepEqual(check({ type: id, param: right[parameterType] }), [], `${id} takes ${parameterType}`);
+    assert.deepEqual(check(id), ['mapsFrom.M param'], `${id} without a parameter`);
+    assert.deepEqual(check({ type: id, param: null }), ['mapsFrom.M param'], `${id} with null`);
+    if (parameterType !== 'any') assert.deepEqual(check({ type: id, param: wrong[parameterType] }), ['mapsFrom.M param'], `${id} with ${wrong[parameterType]}`);
+  }
+  assert.deepEqual(check('shout', 'toString', 'constructor'), ['mapsFrom.M unknownTransform', 'mapsFrom.M unknownTransform'], 'a name every object has is not a transform');
+  assert.deepEqual(check({ type: 'replace', param: { pattern: '' } }, { type: 'replace', param: { pattern: 'a', replacement: 1 } }, { type: 'substring', param: { start: -1 } }),
+    ['mapsFrom.M param', 'mapsFrom.M param', 'mapsFrom.M param'], 'the parts of an object count too');
+});
+
 test('validateMappingDefinition: rejects missing from / duplicate fields', () => {
   assert.equal(validateMappingDefinition({ name: 'X', fields: ['id'] }).isValid, true);
   const dup = validateMappingDefinition({
@@ -241,7 +268,7 @@ test('validateMappingDefinition: rejects missing from / duplicate fields', () =>
     fields: ['id', { from: 'id' }],
   });
   assert.equal(dup.isValid, false);
-  assert.ok(dup.errors.some(e => e.rule === 'duplicateField'));
+  assert.ok(dup.errors.some(e => e.field === 'id' && e.rule === 'duplicateFrom'));
   const missingFrom = validateMappingDefinition({ name: 'X', fields: [{ to: 'id' }] });
   assert.equal(missingFrom.isValid, false);
   assert.ok(missingFrom.errors.some(e => e.rule === 'required'));

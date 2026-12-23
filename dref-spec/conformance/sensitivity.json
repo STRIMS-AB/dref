@@ -1,0 +1,163 @@
+{
+  "about": "The effective sensitivity of a property (§3.2).",
+  "domains": {
+    "people": {
+      "name": "People", "defaults": { "fields": { "accessToken": { "type": "String", "sensitivity": "secret" } } },
+      "models": [
+        {
+          "name": "Phone",
+          "properties": [
+            { "name": "number", "type": "String", "sensitivity": "personal", "rules": [{ "type": "immutable" }] },
+            { "name": "kind", "type": "String", "sensitivity": "public", "rules": [{ "type": "immutable" }] }
+          ]
+        },
+        {
+          "name": "Contact",
+          "properties": [
+            { "name": "label", "type": "String", "sensitivity": "public", "rules": [{ "type": "immutable" }] },
+            { "name": "phone", "type": "@Phone", "sensitivity": "public", "rules": [{ "type": "immutable" }] }
+          ]
+        },
+        {
+          "name": "Login",
+          "properties": [{ "name": "token", "type": "accessToken", "rules": [{ "type": "immutable" }] }]
+        },
+        {
+          "name": "Colour",
+          "properties": [
+            { "name": "name", "type": "String", "sensitivity": "public", "rules": [{ "type": "immutable" }] }
+          ]
+        },
+        {
+          "name": "Size",
+          "properties": [
+            { "name": "width", "type": "Number", "sensitivity": "public", "rules": [{ "type": "immutable" }] },
+            { "name": "height", "type": "Number", "rules": [{ "type": "immutable" }] }
+          ]
+        },
+        {
+          "name": "Account",
+          "properties": [{ "name": "id", "type": "String", "key": true, "sensitivity": "secret" }]
+        },
+        {
+          "name": "Person",
+          "properties": [
+            { "name": "id", "type": "String", "key": true, "sensitivity": "public" },
+            { "name": "nickname", "type": "String" },
+            { "name": "email", "type": "String", "sensitivity": "personal" },
+            { "name": "token", "type": "accessToken" },
+            { "name": "hint", "type": "accessToken", "sensitivity": "internal" },
+            { "name": "accountId", "type": "#Account" }
+          ]
+        },
+        {
+          "name": "Caller",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "phone", "type": "@Phone" },
+            { "name": "openPhone", "type": "@Phone", "sensitivity": "public" },
+            { "name": "hiddenPhone", "type": "@Phone", "sensitivity": "secret" },
+            { "name": "phones", "type": "@Phone", "list": true }
+          ]
+        },
+        {
+          "name": "Visitor",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "contact", "type": "@Contact", "sensitivity": "public" },
+            { "name": "contacts", "type": "@Contact", "list": true, "sensitivity": "public" },
+            { "name": "login", "type": "@Login" }
+          ]
+        },
+        {
+          "name": "Coat",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "colour", "type": "@Colour", "sensitivity": "public" },
+            { "name": "lining", "type": "@Colour" },
+            { "name": "size", "type": "@Size", "sensitivity": "public" }
+          ]
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "without a value: its own, that of its field type, or internal",
+      "ask": "effectiveSensitivity", "domain": "people", "model": "Person",
+      "expect": {
+        "id": "public", "nickname": "internal", "email": "personal", "token": "secret", "hint": "internal",
+        "accountId": "internal"
+      }
+    },
+    {
+      "name": "a property that holds a value: the highest among its own and those inside",
+      "ask": "effectiveSensitivity", "domain": "people", "model": "Caller",
+      "expect": {
+        "id": "internal", "phone": "personal", "openPhone": "personal", "hiddenPhone": "secret",
+        "phones": "personal"
+      }
+    },
+    {
+      "name": "a value inside a value counts too, and so does its field type",
+      "ask": "effectiveSensitivity", "domain": "people", "model": "Visitor",
+      "expect": { "id": "internal", "contact": "personal", "contacts": "personal", "login": "secret" }
+    },
+    {
+      "name": "public only when it says so itself and everything inside does",
+      "ask": "effectiveSensitivity", "domain": "people", "model": "Coat",
+      "expect": { "id": "internal", "colour": "public", "lining": "internal", "size": "internal" }
+    },
+    {
+      "name": "a value model answers for its own properties",
+      "ask": "effectiveSensitivity", "domain": "people", "model": "Contact",
+      "expect": { "label": "public", "phone": "personal" }
+    },
+    {
+      "name": "a word that is none of the four counts as secret",
+      "ask": "effectiveSensitivity", "model": "Person",
+      "domain": {
+        "name": "People",
+        "models": [
+          {
+            "name": "Person",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "email", "type": "String", "sensitivity": "confidential" }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "id": "internal", "email": "secret" }
+    },
+    {
+      "name": "a value whose model is not there counts as secret, however deep",
+      "ask": "effectiveSensitivity", "model": "Person",
+      "domain": {
+        "name": "People",
+        "models": [
+          {
+            "name": "Home",
+            "properties": [{ "name": "address", "type": "@Address", "rules": [{ "type": "immutable" }] }]
+          },
+          {
+            "name": "Person",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "address", "type": "@Address", "sensitivity": "public" },
+              { "name": "home", "type": "@Home" }
+            ]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "id": "internal", "address": "secret", "home": "secret" }
+    },
+    {
+      "name": "a property may say less than what is inside it",
+      "ask": "validateDomain", "domain": "people",
+      "expect": { "errors": [] }
+    }
+  ]
+}

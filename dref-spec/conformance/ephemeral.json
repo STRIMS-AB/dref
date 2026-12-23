@@ -1,0 +1,260 @@
+{
+  "about": "What is never stored (§3.3): the live record, the stored record, the durable model and its key.",
+  "domains": {
+    "runs": {
+      "name": "Runs",
+      "models": [
+        {
+          "name": "Vec3",
+          "properties": [
+            { "name": "x", "type": "Number", "required": true, "rules": [{ "type": "immutable" }] },
+            { "name": "y", "type": "Number", "required": true, "rules": [{ "type": "immutable" }] },
+            { "name": "z", "type": "Number", "required": true, "rules": [{ "type": "immutable" }] }
+          ]
+        },
+        {
+          "name": "RunSession",
+          "properties": [
+            { "name": "runId", "type": "String", "required": true, "key": true },
+            { "name": "distance", "type": "Number", "unit": "m" },
+            { "name": "playerPosition", "type": "@Vec3", "required": true, "ephemeral": true }
+          ]
+        }
+      ]
+    },
+    "presence": {
+      "name": "Presence",
+      "models": [
+        {
+          "name": "Cursor", "ephemeral": true,
+          "properties": [
+            { "name": "userId", "type": "String", "required": true, "key": true },
+            { "name": "x", "type": "Number", "required": true }
+          ]
+        }
+      ]
+    },
+    "laps": {
+      "name": "Laps",
+      "models": [
+        {
+          "name": "Lap",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "limit", "type": "Number", "ephemeral": true },
+            { "name": "time", "type": "Number", "rules": [{ "type": "lessThan", "param": "$limit" }] }
+          ]
+        }
+      ]
+    },
+    "drafts": {
+      "name": "Drafts",
+      "models": [
+        {
+          "name": "Draft", "ephemeral": true,
+          "properties": [
+            { "name": "id", "type": "String", "key": true, "ephemeral": false },
+            { "name": "text", "type": "String", "required": true, "ephemeral": false },
+            { "name": "typing", "type": "Boolean", "required": true }
+          ]
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "the live record holds the ephemeral property",
+      "ask": "validateInstance", "domain": "runs", "model": "RunSession",
+      "data": { "runId": "run_7", "distance": 1240, "playerPosition": { "x": 3.5, "y": 0, "z": -12 } },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "required holds for the live record",
+      "ask": "validateInstance", "domain": "runs", "model": "RunSession",
+      "data": { "runId": "run_7", "distance": 1240 },
+      "expect": { "errors": [{ "field": "playerPosition", "rule": "required" }] }
+    },
+    {
+      "name": "an ephemeral value is checked in the live record",
+      "ask": "validateInstance", "domain": "runs", "model": "RunSession",
+      "data": { "runId": "run_7", "distance": 1240, "playerPosition": { "x": "3.5", "y": 0 } },
+      "expect": {
+        "errors": [
+          { "field": "playerPosition.x", "rule": "type" },
+          { "field": "playerPosition.z", "rule": "required" }
+        ]
+      }
+    },
+    {
+      "name": "the stored record is complete without the ephemeral property",
+      "ask": "validateInstance", "domain": "runs", "model": "RunSession",
+      "data": { "runId": "run_7", "distance": 1240 }, "stored": true,
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "the other properties are checked in the stored record as before",
+      "ask": "validateInstance", "domain": "runs", "model": "RunSession", "data": { "distance": "1240" },
+      "stored": true,
+      "expect": { "errors": [{ "field": "runId", "rule": "required" }, { "field": "distance", "rule": "type" }] }
+    },
+    {
+      "name": "what a stored record holds beyond the durable model is ignored",
+      "ask": "validateInstance", "domain": "runs", "model": "RunSession",
+      "data": { "runId": "run_7", "distance": 1240, "playerPosition": "far away" }, "stored": true,
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a rule that names an ephemeral sibling holds in the live record",
+      "ask": "validateInstance", "domain": "laps", "model": "Lap", "data": { "id": "l1", "limit": 60, "time": 75 },
+      "expect": { "errors": [{ "field": "time", "rule": "lessThan" }] }
+    },
+    {
+      "name": "a rule that names an ephemeral sibling is skipped in the stored record",
+      "ask": "validateInstance", "domain": "laps", "model": "Lap", "data": { "id": "l1", "time": 75 },
+      "stored": true,
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "an ephemeral sibling that was stored all the same is ignored",
+      "ask": "validateInstance", "domain": "laps", "model": "Lap", "data": { "id": "l1", "limit": 60, "time": 75 },
+      "stored": true,
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "nothing of an ephemeral model is stored",
+      "ask": "validateInstance", "domain": "presence", "model": "Cursor", "data": {}, "stored": true,
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "an ephemeral model is checked live",
+      "ask": "validateInstance", "domain": "presence", "model": "Cursor", "data": { "userId": "usr_1" },
+      "expect": { "errors": [{ "field": "x", "rule": "required" }] }
+    },
+    {
+      "name": "a property that says it is not ephemeral is stored",
+      "ask": "validateInstance", "domain": "drafts", "model": "Draft", "data": { "id": "d1" }, "stored": true,
+      "expect": { "errors": [{ "field": "text", "rule": "required" }] }
+    },
+    {
+      "name": "the durable model leaves out the ephemeral properties",
+      "ask": "durable", "domain": "runs", "model": "RunSession",
+      "expect": ["runId", "distance"]
+    },
+    {
+      "name": "a model without ephemeral properties is durable as it is",
+      "ask": "durable", "domain": "runs", "model": "Vec3",
+      "expect": ["x", "y", "z"]
+    },
+    {
+      "name": "an ephemeral model has no durable property",
+      "ask": "durable", "domain": "presence", "model": "Cursor",
+      "expect": []
+    },
+    {
+      "name": "a property says otherwise than its model",
+      "ask": "durable", "domain": "drafts", "model": "Draft",
+      "expect": ["id", "text"]
+    },
+    {
+      "name": "ephemeral properties beside a durable key",
+      "ask": "validateDomain", "domain": "runs",
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a model that is ephemeral as a whole may have a key",
+      "ask": "validateDomain", "domain": "presence",
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a key that says it is stored, in an ephemeral model",
+      "ask": "validateDomain", "domain": "drafts",
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "an ephemeral key in a durable model",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Runs",
+        "models": [
+          {
+            "name": "Run",
+            "properties": [
+              { "name": "id", "type": "String", "key": true, "ephemeral": true },
+              { "name": "distance", "type": "Number" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "id", "rule": "ephemeralKey" }] }
+    },
+    {
+      "name": "a durable property needs a durable key",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Runs",
+        "models": [
+          {
+            "name": "Run", "ephemeral": true,
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "distance", "type": "Number", "ephemeral": false }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "id", "rule": "ephemeralKey" }] }
+    },
+    {
+      "name": "an ephemeral key with ephemeral properties, in a model that does not say so",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Runs",
+        "models": [
+          {
+            "name": "Run",
+            "properties": [
+              { "name": "id", "type": "String", "key": true, "ephemeral": true },
+              { "name": "distance", "type": "Number", "ephemeral": true }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "id", "rule": "ephemeralKey" }] }
+    },
+    {
+      "name": "every part of a composite key is durable",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Runs",
+        "models": [
+          {
+            "name": "Lap",
+            "properties": [
+              { "name": "runId", "type": "String", "key": true },
+              { "name": "number", "type": "Integer", "key": true, "ephemeral": true },
+              { "name": "time", "type": "Number" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "number", "rule": "ephemeralKey" }] }
+    },
+    {
+      "name": "an ephemeral model may say it again on its key",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Runs",
+        "models": [
+          {
+            "name": "Run", "ephemeral": true,
+            "properties": [
+              { "name": "id", "type": "String", "key": true, "ephemeral": true },
+              { "name": "distance", "type": "Number" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    }
+  ]
+}

@@ -23,6 +23,7 @@ export type {
 } from './DomainComposer.js';
 export { indexIssues, indexHints } from './issues.js';
 export type { ComposerIssue, IssueIndex, IssueTarget, HintIndex } from './issues.js';
+export { registerLocale } from './labels.js';
 export { COMPOSER_CSS } from './styles.js';
 export {
   STRING_OPTIONS,
@@ -30,6 +31,7 @@ export {
   BOOLEAN_OPTIONS,
   TEMPORAL_OPTIONS,
   LIST_OPTIONS,
+  EMBEDDED_VALUE_OPTIONS,
   FIELD_TYPES,
   MODEL_AUTHORITIES,
   TRANSFORM_OPTIONS,

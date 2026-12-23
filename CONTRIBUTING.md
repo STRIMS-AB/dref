@@ -10,6 +10,11 @@ Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
 the transformation catalog and the example domain documents. The implementations follow
 it, and a change reaches all of them together, never one alone.
 
+`dref-spec/conformance` holds the shared cases: documents and records, each with the answer
+the specification asks for. The tests of every implementation run them all, and what has no
+case there can end up different in two languages. Its
+[README](dref-spec/conformance/README.md) says how a case is written.
+
 Validation rules are not DRef's own: they are [regl](https://regl.dev)'s, defined in
 regl's `regl-spec/catalog.json`. DRef adds the domain around them (models, scopes,
 defaults, mappings).
@@ -20,8 +25,9 @@ defaults, mappings).
 | --- | --- |
 | `dref-spec/specification.json`, `SPECIFICATION.md` | where they name the rule |
 | `dref-spec/domain.schema.json` | the rule item |
-| `dref-java` | nothing to mirror by hand: `Property.Builder` implements regl's `AllRules`, annotations go through `Rules.fromAnnotation`, and `DrefValidator` validates with regl's `Schema`. Add a test in `DrefValidatorTest` |
-| `dref-ts` | `src/types.ts` (the rule unions and parameter types), `src/validator.ts`, and a test in `test/validator.test.mjs` |
+| `dref-spec/conformance/instances.json` | a value the rule accepts and one it refuses |
+| `dref-java` | nothing to mirror by hand: `Property.Builder` implements regl's `AllRules`, annotations go through `Rules.fromAnnotation`, and `RecordCheck` runs regl's own evaluators. Only a rule that counts, like `minLength`, is named in `RuleParameters` |
+| `dref-ts` | `src/types.ts` (the rule unions and parameter types), `src/catalog.ts` (what it is called, and what it takes) and `src/rules.ts` (what it does) |
 
 A rule's severity follows too: a rule with `"severity": "warn"` gives a warning, not an
 error, in both implementations' results and in `domain.schema.json`.
@@ -31,8 +37,9 @@ error, in both implementations' results and in `domain.schema.json`.
 | Where | What |
 | --- | --- |
 | `dref-spec/transformations-catalog.json` | the transformation |
-| `dref-java` | `TransformType.java`, its implementation in `DrefMapper.java`, a test in `DrefMapperTest` |
-| `dref-ts` | the `TransformType` union in `src/types.ts`, its implementation in `src/mapper.ts`, a test in `test/mapper.test.mjs` |
+| `dref-spec/conformance/mappings.json` | what it makes of a value, and of one it cannot be applied to |
+| `dref-java` | `TransformType.java`, its implementation in `DrefMapper.java` |
+| `dref-ts` | the `TransformType` union in `src/types.ts`, its implementation in `src/mapper.ts` |
 
 Mappings live inside domain documents, in each model's `mapsFrom`: there is no mapping
 document of its own. `DrefDomain.parseMapping` is public so that code holding a mapping
@@ -65,7 +72,8 @@ Java 17 or later and Maven for `dref-java`; Node.js for the rest.
 
 Build `dref-ts` first: `dref-react` uses it built, and `dref-spec` validates with it.
 `npm run validate` checks every example domain document against the schema and with the
-validator. `.github/workflows/ci.yml` runs the same on every push.
+validator, that the text and the JSON files say the same, and that every error, change and
+transformation has a shared case. `.github/workflows/ci.yml` runs the same on every push.
 
 ## Pull requests
 

@@ -20,12 +20,18 @@ public enum FieldType {
         return label;
     }
 
+    /** Whether its values are dates or times, whose form the domain's {@link Formats} say. */
+    boolean isTemporal() {
+        return this == DATE || this == DATETIME || this == TIME;
+    }
+
+    /** The field type with this label, written as it is, capitals included: {@code string} is none. */
     public static FieldType fromLabel(String label) {
         if (label == null) {
             throw new IllegalArgumentException("Field type cannot be null.");
         }
         for (FieldType type : values()) {
-            if (type.label.equalsIgnoreCase(label)) {
+            if (type.label.equals(label)) {
                 return type;
             }
         }
@@ -34,13 +40,13 @@ public enum FieldType {
 
     /**
      * Returns the builtin field type for the label, or {@code null} when the
-     * label is not a builtin (it may be a domain field type). Never matches
-     * {@link #INFERRED}, which has no document label.
+     * label is not a builtin (it may be a domain field type). The label is read as in
+     * {@link #fromLabel}. Never matches {@link #INFERRED}, which has no document label.
      */
     public static FieldType fromLabelOrNull(String label) {
         if (label == null) return null;
         for (FieldType type : values()) {
-            if (type != INFERRED && type.label.equalsIgnoreCase(label)) {
+            if (type != INFERRED && type.label.equals(label)) {
                 return type;
             }
         }

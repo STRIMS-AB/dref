@@ -1,0 +1,305 @@
+{
+  "about": "What a host keeps in a document for its own use (§5.5). Changes in it are in compatibility.json.",
+  "domains": {
+    "orders": {
+      "name": "Orders", "extensions": { "acme.storage": { "schema": "shop" } },
+      "models": [
+        {
+          "name": "Place", "extensions": { "acme.storage": { "inline": true } },
+          "properties": [
+            {
+              "name": "city", "type": "String", "extensions": { "acme.storage": { "column": "town" } },
+              "rules": [{ "type": "immutable" }]
+            }
+          ]
+        },
+        {
+          "name": "Order",
+          "extensions": {
+            "acme.storage": { "table": "orders" },
+            "com.example.web-shop.v2": { "nested": { "list": [1, null, "x"] } }
+          },
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "placedAt", "type": "DateTime", "extensions": { "acme.storage": { "column": "placed_at" } } },
+            { "name": "place", "type": "@Place" }
+          ]
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "extensions on the domain, a model, a property and inside a value",
+      "ask": "validateDomain", "domain": "orders",
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "letters, digits and hyphens, and as many parts as wanted",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders",
+        "extensions": {
+          "acme.storage": { "table": "orders" }, "acme-2.web-shop": {}, "3d.view": {}, "com.acme.storage.v2": {}
+        },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "no extension at all",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders", "extensions": {},
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a key without a dot",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders", "extensions": { "storage": { "table": "orders" } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [{ "field": "extensions", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "an empty key",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders", "extensions": { "": { "table": "orders" } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [{ "field": "extensions", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "a key with a capital",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders", "extensions": { "acme.Storage": { "table": "orders" } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [{ "field": "extensions", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "a key with an underscore",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders", "extensions": { "acme.my_storage": { "table": "orders" } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [{ "field": "extensions", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "a key with a blank",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders", "extensions": { "acme. storage": { "table": "orders" } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [{ "field": "extensions", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "a key that starts with a dot",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders", "extensions": { ".storage": { "table": "orders" } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [{ "field": "extensions", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "a key that ends with a dot",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders", "extensions": { "acme.": { "table": "orders" } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [{ "field": "extensions", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "a key with two dots in a row",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders", "extensions": { "acme..storage": { "table": "orders" } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [{ "field": "extensions", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "a key of the specification itself",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders", "extensions": { "dref.storage": { "table": "orders" } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [{ "field": "extensions", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "only the first part dref is reserved",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders",
+        "extensions": { "drefs.storage": { "table": "orders" }, "acme.dref.storage": { "table": "orders" } },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a block that is a text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders", "extensions": { "acme.storage": "orders" },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [{ "field": "extensions", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "a block that is a number",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders", "extensions": { "acme.storage": 5 },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [{ "field": "extensions", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "a block that is true",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders", "extensions": { "acme.storage": true },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [{ "field": "extensions", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "a block that is a list",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders", "extensions": { "acme.storage": ["orders"] },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [{ "field": "extensions", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "a block that is null",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders", "extensions": { "acme.storage": null },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [{ "field": "extensions", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "one error for each wrong block",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders",
+        "extensions": { "storage": { "table": "orders" }, "acme.storage": "orders", "acme.web": {} },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": {
+        "errors": [
+          { "field": "extensions", "rule": "extensionFormat" },
+          { "field": "extensions", "rule": "extensionFormat" }
+        ]
+      }
+    },
+    {
+      "name": "one error for a block that is wrong twice",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders", "extensions": { "storage": "orders" },
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": { "errors": [{ "field": "extensions", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "a wrong block on a model",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": { "storage": { "table": "orders" } },
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Order", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "a wrong block on a property",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "placedAt", "type": "DateTime", "extensions": { "acme.storage": "placed_at" } }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Order.placedAt", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "a wrong block inside a value",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Place",
+            "properties": [
+              { "name": "city", "type": "String", "extensions": { "Acme": {} }, "rules": [{ "type": "immutable" }] }
+            ]
+          },
+          {
+            "name": "Order",
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "from", "type": "@Place" },
+              { "name": "to", "type": "@Place" }
+            ]
+          }
+        ]
+      },
+      "expect": { "errors": [{ "field": "Place.city", "rule": "extensionFormat" }] }
+    },
+    {
+      "name": "extensions that are a list",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders", "extensions": [{ "table": "orders" }],
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "extensions", "rule": "shape" }] }
+    },
+    {
+      "name": "extensions of a model that are a text",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order", "extensions": "acme.storage",
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          }
+        ]
+      },
+      "mayRefuse": true,
+      "expect": { "errors": [{ "field": "models[0].extensions", "rule": "shape" }] }
+    },
+    {
+      "name": "no check of a record looks at an extension",
+      "ask": "validateInstance", "domain": "orders", "model": "Order",
+      "data": { "placedAt": "2026-01-02T10:00:00Z", "place": { "city": "Uppsala" } },
+      "expect": { "errors": [] }
+    }
+  ]
+}

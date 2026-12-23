@@ -9,13 +9,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const domainsDir = join(here, '../domains');
 const schema = JSON.parse(readFileSync(join(here, '../domain.schema.json'), 'utf8'));
 
-const KNOWN_TRANSFORMS = new Set([
-  'lowerCase', 'upperCase', 'trim', 'prefix', 'suffix',
-  'stripPrefix', 'stripSuffix', 'replace', 'substring',
-  'multiply', 'divide', 'abs', 'round', 'roundTo',
-  'toNumber', 'toString', 'toBoolean', 'formatDate',
-  'default', 'constant', 'custom',
-]);
+const catalog = JSON.parse(readFileSync(join(here, '../transformations-catalog.json'), 'utf8'));
+const KNOWN_TRANSFORMS = new Set(Object.values(catalog.categories).flat().map(t => t.id));
 
 const ajv = new Ajv({ strict: false });
 const validateDomain = ajv.compile(schema);
@@ -90,9 +85,7 @@ function validateDomainDoc(file) {
 
     for (const mapping of model.mapsFrom ?? []) {
       const mappingLabel = `${label} / mapsFrom ${mapping.name}`;
-      reportBool(mappingLabel,
-        validateMappingDefinition(mapping),
-        (validateMappingDefinition(mapping).errors || []).map(e => e.message).join('; '));
+      report(mappingLabel, validateMappingDefinition(mapping));
 
       const transforms = new Set();
       for (const field of mapping.fields ?? []) {

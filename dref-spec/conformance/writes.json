@@ -1,0 +1,514 @@
+{
+  "about": "Checking a write (§5.3): who may write what, what may not change, and what is not asked for yet.",
+  "domains": {
+    "orders": {
+      "name": "Orders",
+      "models": [
+        {
+          "name": "Address",
+          "properties": [
+            { "name": "street", "type": "String", "required": true, "rules": [{ "type": "immutable" }] },
+            { "name": "city", "type": "String", "required": true, "rules": [{ "type": "immutable" }] }
+          ]
+        },
+        {
+          "name": "Order", "authority": "client",
+          "properties": [
+            { "name": "id", "type": "String", "required": true, "key": true, "rules": [{ "type": "immutable" }] },
+            { "name": "note", "type": "String" },
+            {
+              "name": "status", "type": "String", "authority": "internal",
+              "rules": [{ "type": "enum", "param": ["new", "paid"] }]
+            },
+            { "name": "payment", "type": "String", "authority": "external" },
+            { "name": "address", "type": "@Address" },
+            { "name": "warehouse", "type": "@Address", "authority": "internal" },
+            { "name": "origin", "type": "@Address", "rules": [{ "type": "immutable" }] },
+            { "name": "tags", "type": "String", "list": true },
+            { "name": "weight", "type": "Number", "authority": "internal" }
+          ]
+        },
+        {
+          "name": "Stock",
+          "properties": [{ "name": "id", "type": "String", "key": true }, { "name": "count", "type": "Integer" }]
+        },
+        {
+          "name": "Building", "authority": "client",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "constructor", "type": "String", "authority": "external", "rules": [{ "type": "immutable" }] },
+            { "name": "number", "type": "String", "rules": [{ "type": "immutable", "severity": "warn" }] }
+          ]
+        },
+        {
+          "name": "Invoice", "authority": "client",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "total", "type": "Number", "required": true, "authority": "internal" },
+            { "name": "sender", "type": "@Address", "required": true, "authority": "internal" },
+            { "name": "checked", "type": "Boolean", "authority": "internal", "rules": [{ "type": "notNull" }] },
+            { "name": "buyer", "type": "String", "required": true },
+            { "name": "address", "type": "@Address" }
+          ]
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "a writer sets its own properties",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "data": { "id": "o1", "note": "Ring twice.", "address": { "street": "Storgatan 1", "city": "Uppsala" } },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a property says who writes it, otherwise the model",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "data": { "id": "o1", "status": "new", "payment": "pay_1" },
+      "expect": {
+        "errors": [{ "field": "status", "rule": "authority" }, { "field": "payment", "rule": "authority" }]
+      }
+    },
+    {
+      "name": "internal is a writer like the others",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "internal",
+      "data": { "id": "o1", "status": "new" },
+      "expect": { "errors": [{ "field": "id", "rule": "authority" }] }
+    },
+    {
+      "name": "external is a writer like the others",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "external",
+      "data": { "payment": "pay_1" },
+      "expect": { "errors": [{ "field": "id", "rule": "required" }] }
+    },
+    {
+      "name": "a model that says nothing is written by internal",
+      "ask": "validateWrite", "domain": "orders", "model": "Stock", "writer": "client",
+      "data": { "id": "s1", "count": 5 },
+      "expect": { "errors": [{ "field": "id", "rule": "authority" }, { "field": "count", "rule": "authority" }] }
+    },
+    {
+      "name": "internal writes a model that says nothing",
+      "ask": "validateWrite", "domain": "orders", "model": "Stock", "writer": "internal",
+      "data": { "id": "s1", "count": 5 },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "null in place of a record",
+      "ask": "validateWrite", "domain": "orders", "model": "Stock", "writer": "client", "data": null,
+      "expect": { "errors": [{ "field": "Stock", "rule": "required" }] }
+    },
+    {
+      "name": "null is in the payload",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "data": { "id": "o1", "status": null },
+      "expect": { "errors": [{ "field": "status", "rule": "authority" }] }
+    },
+    {
+      "name": "without a writer nobody is refused",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": null,
+      "data": { "id": "o1", "status": "new", "payment": "pay_1" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "the record itself is checked too",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "data": { "id": "o1", "note": 5, "status": "sent" },
+      "expect": {
+        "errors": [
+          { "field": "note", "rule": "type" },
+          { "field": "status", "rule": "enum" },
+          { "field": "status", "rule": "authority" }
+        ]
+      }
+    },
+    {
+      "name": "what the model does not name belongs to nobody",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "data": { "id": "o1", "extra": 1 },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a value is written by the writer of the property that holds it",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "internal",
+      "data": { "warehouse": { "street": "Storgatan 1", "city": "Uppsala" } },
+      "expect": { "errors": [{ "field": "id", "rule": "required" }] }
+    },
+    {
+      "name": "a value of another writer is one error, on the property that holds it",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "data": { "id": "o1", "warehouse": { "street": "Storgatan 1", "city": "Uppsala" } },
+      "expect": { "errors": [{ "field": "warehouse", "rule": "authority" }] }
+    },
+    {
+      "name": "a value is checked whole, whoever writes it",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "data": { "id": "o1", "address": { "street": "Storgatan 1" }, "warehouse": { "city": 5 } },
+      "expect": {
+        "errors": [
+          { "field": "address.city", "rule": "required" },
+          { "field": "warehouse", "rule": "authority" },
+          { "field": "warehouse.street", "rule": "required" },
+          { "field": "warehouse.city", "rule": "type" }
+        ]
+      }
+    },
+    {
+      "name": "the whole record comes back unchanged",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "previous": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "data": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a writer changes its own properties, the rest stays",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "previous": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "data": {
+        "id": "o1", "note": "Leave it at the door.", "status": "paid",
+        "address": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["b"], "weight": 1
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a property of another writer changes",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "previous": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "data": {
+        "id": "o1", "note": "Ring twice.", "status": "new",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "expect": { "errors": [{ "field": "status", "rule": "authority" }] }
+    },
+    {
+      "name": "a property of another writer is removed",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "previous": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "data": {
+        "id": "o1", "note": "Ring twice.", "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "expect": { "errors": [{ "field": "status", "rule": "authority" }] }
+    },
+    {
+      "name": "a property of another writer is added",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "previous": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "data": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1,
+        "payment": "pay_1"
+      },
+      "expect": { "errors": [{ "field": "payment", "rule": "authority" }] }
+    },
+    {
+      "name": "null for what was not there changes nothing",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "previous": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "data": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1, "payment": null
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "nothing for what was null changes nothing",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "previous": { "id": "o1", "payment": null }, "data": { "id": "o1" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "an empty text for what was not there is a change",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client", "previous": { "id": "o1" },
+      "data": { "id": "o1", "payment": "" },
+      "expect": { "errors": [{ "field": "payment", "rule": "authority" }] }
+    },
+    {
+      "name": "the same value with another order of keys has not changed",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "previous": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "data": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "city": "Uppsala", "street": "Kungsgatan 2" },
+        "origin": { "city": "Uppsala", "street": "Storgatan 1" }, "tags": ["a", "b"], "weight": 1
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "the same number written in another way has not changed",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "previous": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "data": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1.0
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "one property inside a value of another writer changes",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "previous": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "data": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Gävle" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "expect": { "errors": [{ "field": "warehouse", "rule": "authority" }] }
+    },
+    {
+      "name": "an immutable property changes",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "previous": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "data": {
+        "id": "o2", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "expect": { "errors": [{ "field": "id", "rule": "immutable" }] }
+    },
+    {
+      "name": "an immutable property is set for the first time on a record that is there",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client", "previous": { "id": "o1" },
+      "data": { "id": "o1", "origin": { "street": "Storgatan 1", "city": "Uppsala" } },
+      "expect": { "errors": [{ "field": "origin", "rule": "immutable" }] }
+    },
+    {
+      "name": "an immutable property is removed",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "previous": { "id": "o1", "origin": { "street": "Storgatan 1", "city": "Uppsala" } }, "data": { "id": "o1" },
+      "expect": { "errors": [{ "field": "origin", "rule": "immutable" }] }
+    },
+    {
+      "name": "an immutable value is one error, on the property that holds it",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "previous": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "data": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Gävle" }, "tags": ["a", "b"], "weight": 1
+      },
+      "expect": { "errors": [{ "field": "origin", "rule": "immutable" }] }
+    },
+    {
+      "name": "a value is replaced whole, although its properties are immutable",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client",
+      "previous": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "data": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Kungsgatan 2", "city": "Gävle" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "immutable is always an error, whatever severity it is given",
+      "ask": "validateWrite", "domain": "orders", "model": "Building", "writer": "client",
+      "previous": { "id": "b1", "number": "1" }, "data": { "id": "b1", "number": "2" },
+      "expect": { "errors": [{ "field": "number", "rule": "immutable" }] }
+    },
+    {
+      "name": "a property called constructor that is not there has not changed",
+      "ask": "validateWrite", "domain": "orders", "model": "Building", "writer": "client",
+      "previous": { "id": "b1" }, "data": { "id": "b1" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a property called constructor that is not in the payload is not written",
+      "ask": "validateWrite", "domain": "orders", "model": "Building", "writer": "client", "data": { "id": "b1" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "immutable needs the state before",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "client", "data": { "id": "o2" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "without a writer immutable still holds",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": null,
+      "previous": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "data": {
+        "id": "o2", "note": "Ring twice.", "status": "new",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "expect": { "errors": [{ "field": "id", "rule": "immutable" }] }
+    },
+    {
+      "name": "a model that says nothing is changed by internal only",
+      "ask": "validateWrite", "domain": "orders", "model": "Stock", "writer": "client",
+      "previous": { "id": "s1", "count": 5 }, "data": { "id": "s1", "count": 6 },
+      "expect": { "errors": [{ "field": "count", "rule": "authority" }] }
+    },
+    {
+      "name": "another writer changes an immutable property: both rules are broken",
+      "ask": "validateWrite", "domain": "orders", "model": "Order", "writer": "internal",
+      "previous": {
+        "id": "o1", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "data": {
+        "id": "o2", "note": "Ring twice.", "status": "paid",
+        "address": { "street": "Storgatan 1", "city": "Uppsala" },
+        "warehouse": { "street": "Kungsgatan 2", "city": "Uppsala" },
+        "origin": { "street": "Storgatan 1", "city": "Uppsala" }, "tags": ["a", "b"], "weight": 1
+      },
+      "expect": { "errors": [{ "field": "id", "rule": "authority" }, { "field": "id", "rule": "immutable" }] }
+    },
+    {
+      "name": "required holds whoever writes",
+      "ask": "validateWrite", "domain": "orders", "model": "Invoice", "writer": "client",
+      "data": { "id": "i1", "buyer": "cus_1" },
+      "expect": {
+        "errors": [
+          { "field": "total", "rule": "required" },
+          { "field": "sender", "rule": "required" },
+          { "field": "checked", "rule": "notNull" }
+        ]
+      }
+    },
+    {
+      "name": "with requireUnowned false, what another writer adds is not asked for",
+      "ask": "validateWrite", "domain": "orders", "model": "Invoice", "writer": "client", "requireUnowned": false,
+      "data": { "id": "i1", "buyer": "cus_1" },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "with requireUnowned false, the properties of the writer are still asked for",
+      "ask": "validateWrite", "domain": "orders", "model": "Invoice", "writer": "client", "requireUnowned": false,
+      "data": { "id": "i1" },
+      "expect": { "errors": [{ "field": "buyer", "rule": "required" }] }
+    },
+    {
+      "name": "with requireUnowned false, a value that is there is still checked whole",
+      "ask": "validateWrite", "domain": "orders", "model": "Invoice", "writer": "client", "requireUnowned": false,
+      "data": { "id": "i1", "buyer": "cus_1", "address": { "street": "Storgatan 1" } },
+      "expect": { "errors": [{ "field": "address.city", "rule": "required" }] }
+    },
+    {
+      "name": "with requireUnowned false, a property of another writer is still refused",
+      "ask": "validateWrite", "domain": "orders", "model": "Invoice", "writer": "client", "requireUnowned": false,
+      "data": { "id": "i1", "buyer": "cus_1", "total": 5 },
+      "expect": { "errors": [{ "field": "total", "rule": "authority" }] }
+    },
+    {
+      "name": "with requireUnowned false, null for a property of another writer is an error of authority only",
+      "ask": "validateWrite", "domain": "orders", "model": "Invoice", "writer": "client", "requireUnowned": false,
+      "data": { "id": "i1", "buyer": "cus_1", "total": null },
+      "expect": { "errors": [{ "field": "total", "rule": "authority" }] }
+    },
+    {
+      "name": "requireUnowned false without a writer changes nothing",
+      "ask": "validateWrite", "domain": "orders", "model": "Invoice", "writer": null, "requireUnowned": false,
+      "data": { "id": "i1", "buyer": "cus_1" },
+      "expect": {
+        "errors": [
+          { "field": "total", "rule": "required" },
+          { "field": "sender", "rule": "required" },
+          { "field": "checked", "rule": "notNull" }
+        ]
+      }
+    },
+    {
+      "name": "requireUnowned true is what holds without the option",
+      "ask": "validateWrite", "domain": "orders", "model": "Invoice", "writer": "client", "requireUnowned": true,
+      "data": { "id": "i1", "buyer": "cus_1", "total": null },
+      "expect": {
+        "errors": [
+          { "field": "total", "rule": "required" },
+          { "field": "total", "rule": "authority" },
+          { "field": "sender", "rule": "required" },
+          { "field": "checked", "rule": "notNull" }
+        ]
+      }
+    }
+  ]
+}

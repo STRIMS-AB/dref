@@ -1,5 +1,6 @@
 package dev.dref;
 
+import java.math.BigInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -23,12 +24,20 @@ public final class DrefDuration {
         if (ttl == null) {
             throw new IllegalArgumentException("TTL cannot be null.");
         }
+        BigInteger seconds = seconds(ttl);
+        if (seconds.bitLength() > 63) {
+            throw new IllegalArgumentException("Invalid ttl '" + ttl + "': too long to count in seconds.");
+        }
+        return seconds.longValue();
+    }
+
+    /** As {@link #parseSeconds}, for a duration of any length. */
+    static BigInteger seconds(String ttl) {
         Matcher m = PATTERN.matcher(ttl.trim());
         if (!m.matches()) {
             throw new IllegalArgumentException(
                 "Invalid ttl '" + ttl + "': expected positive integer + unit (s, m, h, d, M, y).");
         }
-        long amount = Long.parseLong(m.group(1));
         long unit = switch (m.group(2).charAt(0)) {
             case 's' -> 1L;
             case 'm' -> 60L;
@@ -38,7 +47,7 @@ public final class DrefDuration {
             case 'y' -> 365L * 86_400L;
             default -> throw new IllegalArgumentException("Unknown ttl unit: " + m.group(2));
         };
-        return Math.multiplyExact(amount, unit);
+        return new BigInteger(m.group(1)).multiply(BigInteger.valueOf(unit));
     }
 
     /** Returns {@code parseSeconds(ttl)} or {@code null} when {@code ttl} is null/blank. */
