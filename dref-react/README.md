@@ -89,6 +89,8 @@ registerLocale('sv', { required: 'Krävs', ephemeral: 'Lagras aldrig' });
 <DomainComposer locale="sv" labels={{ save: 'Publicera' }} />
 ```
 
+0.3 has new labels. A set of your own typed as `ComposerLabels` misses them: type it as `Partial<ComposerLabels>`.
+
 ### Theme tokens
 
 The scoped stylesheet consumes the dashboard's `--bg-surface`, `--bg-sidebar`, `--bg-surface-subtle` / `--bg-surface-elevated`, `--bg-input`, `--border`, `--text-primary`, `--text-secondary`, `--text-muted`, `--accent` / `--brand`, `--font-sans`, `--font-mono`, and radius tokens. Status colors support `--status-healthy`, `--status-warning`, and `--status-danger`. Set `--text-on-accent` for bright accent buttons in dark themes. All have standalone fallbacks and can be overridden through `--dc-*` tokens.

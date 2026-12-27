@@ -225,12 +225,28 @@ public class DrefValidatorTest {
                 report(DrefValidator.validateModel(customer(Map.of("type", "patern", "param", "x")))));
         assertEquals(List.of("id ruleType positive: Field declares type STRING but rule 'positive' targets NUMBER."),
                 report(DrefValidator.validateModel(customer(Map.of("type", "positive")))));
-        assertEquals(List.of("id rulePattern pattern: Unclosed character class near index 6"),
-                report(DrefValidator.validateModel(customer(Map.of("type", "pattern", "param", "([[a-z]")))));
+        List<String> unclosed = report(DrefValidator.validateModel(customer(Map.of("type", "pattern", "param", "([[a-z]"))));
+        assertEquals(1, unclosed.size());
+        assertTrue(unclosed.get(0).startsWith("id rulePattern pattern: "), "the rest is what regl says: " + unclosed);
         assertEquals(List.of("id rulePattern pattern: Regex pattern is longer than 1000 characters."),
                 report(DrefValidator.validateModel(customer(Map.of("type", "pattern", "param", "a".repeat(1001))))));
         assertTrue(DrefValidator.validateModel(customer(Map.of("type", "pattern", "param", "^cus_[a-z0-9]{4,24}$"),
                 Map.of("type", "maxLength", "param", 28), Map.of("type", "enum", "param", List.of("cus_1")))).isValid());
+    }
+
+    /** A record can bring the pattern or the format itself: whatever it holds, the record is answered. */
+    @Test
+    void aPatternOrAFormatOutOfARecordNeverThrows() {
+        DomainModel m = DrefDomain.from(Map.of("name", "shop", "models", List.of(Map.of("name", "Code", "properties", List.of(
+                Map.of("name", "id", "type", "String", "key", true),
+                Map.of("name", "shape", "type", "String"),
+                Map.of("name", "code", "type", "String", "rules", List.of(Map.of("type", "pattern", "param", "$shape"))),
+                Map.of("name", "day", "type", "String", "rules", List.of(Map.of("type", "dateFormat", "param", "$shape")))))))).model("Code");
+        for (String shape : List.of("[a", "([[a-z]", "(?=a)a", "(?i)a", "(a)\\1", "\\", "a{2,1}", "*", "YYYY-bb", "{", "YYYY".repeat(300))) {
+            assertDoesNotThrow(() -> DrefValidator.validateInstance(Map.of("id", "1", "shape", shape, "code", "x", "day", "x"), m), shape);
+        }
+        assertEquals(List.of("code pattern"), DrefValidator.validateInstance(Map.of("id", "1", "shape", "^a$", "code", "b"), m)
+                .errors().stream().map(e -> e.field() + " " + e.rule()).toList());
     }
 
     @Test

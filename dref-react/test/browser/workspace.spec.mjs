@@ -147,6 +147,25 @@ test('narrow dashboard embedding keeps the workspace inside its container', asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('the buttons for a new scope and a new model stay apart, however long their words', async ({ page }) => {
+  const add = page.locator('.dc-scope-toolbar .dc-btn');
+  /** Where the two buttons are, and whether each holds its words and stays in the sidebar. */
+  const look = () => add.evaluateAll((all) => {
+    const side = all[0].closest('.dc-sidebar').getBoundingClientRect();
+    const [a, b] = all.map((e) => e.getBoundingClientRect());
+    return { sameLine: a.top === b.top, apart: a.right <= b.left || a.bottom <= b.top,
+      whole: all.every((e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= side.right) };
+  });
+  expect(await look(), 'English fits on one line').toEqual({ sameLine: true, apart: true, whole: true });
+  await page.setViewportSize({ width: 700, height: 950 });
+  expect(await look(), 'English, narrow').toMatchObject({ apart: true, whole: true });
+  await add.evaluateAll((all) => ['Nouveau scope', 'Nouveau modèle'].forEach((text, i) => { all[i].lastChild.textContent = text; }));
+  for (const width of [1440, 700, 390]) {
+    await page.setViewportSize({ width, height: 950 });
+    expect(await look(), `French, ${width} wide`).toMatchObject({ apart: true, whole: true });
+  }
+});
+
 test('try a record: the example is valid, and a change shows what the model refuses', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));

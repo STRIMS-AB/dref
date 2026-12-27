@@ -14,12 +14,12 @@ specification, domain schema, transformation catalog, and example domain documen
 <dependency>
     <groupId>dev.dref</groupId>
     <artifactId>dref-validator</artifactId>
-    <version>0.2.1</version>
+    <version>0.3.0</version>
 </dependency>
 ```
 
 ```groovy
-implementation 'dev.dref:dref-validator:0.2.1'
+implementation 'dev.dref:dref-validator:0.3.0'
 ```
 
 ---
@@ -595,7 +595,8 @@ The methods of 0.2 are all there. These answers are different:
   are not checked.
 - **Names are exact.** The type `string` and the format `ISO8601` were read as `String` and
   `iso8601`. Now the type is refused, and the format is a pattern like any other.
-- **A document with something wrong in it is not read**: a `maxLength` of `2.5`, an empty `enum`, a text
+- **A document with something wrong in it is not read**: a `maxLength` of `2.5`, an empty `enum`, a
+  `replace` without a `pattern`, a `substring` from `-1`, a text
   where a list, a number or `true` belongs, a `version` that is a number. Such parts were dropped or
   turned into something else. The words of `authority`, `sensitivity` and `severity` are read exactly
   too: `Client` is refused.
@@ -603,8 +604,14 @@ The methods of 0.2 are all there. These answers are different:
   has the property. The check threw an exception. `validate()` reports it on the model as `ruleType`, as before.
 - **`notNull` refuses an absent property**, not only `null`. A client that sends part of a record now
   gets this error for what it leaves out.
+- **Days and times that do not exist** are refused: `2026-02-30` in a `Date` or a `DateTime`, and `24:00:00` in
+  a `Time`. They were let through.
 - **Lists**: `null` in a list is a `type` error, and `unique` refuses `[1, 1.0]`, since numbers are
   equal by their value.
+- **The transform `replace`** writes its `replacement` as it stands. A `$1` or a `\` in it had a meaning of its
+  own, and could make the mapping throw.
+- **A rule whose parameter comes from the record** (`$field`) is left out when that value cannot be its
+  parameter, such as a text that is not a regular expression. The check threw an exception.
 - **Annotated classes**: a class without a `key` is a value, so every property of it is `immutable`,
   and a write that changes one is refused. A record that changes, such as the settings of an account,
   needs a `key`. A member whose class is annotated with `@Model` is an embedded value. It was a `String`.

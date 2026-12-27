@@ -408,7 +408,13 @@ The functions of 0.2 are all there. These answers are different:
   `[1, 1.0]`, since numbers are equal by their value.
 - **The rules of a property with a dot in its name** are checked. They were not.
 - **A wrong document has more errors**: a shape such as `rules: 'email'` or `severity: 'warning'`
-  (`shape`), an empty `enum`, a `minLength` of `2.5`, a transform without its parameter.
+  (`shape`), an empty `enum`, a `minLength` of `2.5`, a transform without its parameter. The marker
+  `text` takes no parameter: `{ type: 'text', param: 'en' }` was let through, and is now a `param` error.
+- **`validateDomain`** names a property alone, `id`, in the errors of its rules (`ruleType`, `unknownRule`,
+  `rulePattern`). For a property whose type is a field type or a reference it said `Customer.id`.
+  `locateErrors` tells which model an error is about.
+- **Fewer errors for one mistake**: `1.5` in an `Integer` has its `type` error only, not those of the property's
+  rules too, and a rule whose parameter comes from the record (`$field`) is left out when that value has the wrong type.
 - **Names**: `duplicateField` is now `duplicateFrom`, and the second scope of a name is at
   `scopes[<name>]`, where it was at `scopes`.
 - **`effectiveSensitivity`** of a word that DRef does not have is `'secret'`.

@@ -307,8 +307,9 @@ tr.dc-row-drop + tr.dc-detail > td { box-shadow: inset 0 2px 0 var(--dc-accent);
 .dc-scope-heading { display: flex; align-items: center; min-width: 0; }
 .dc-scope-heading > .dc-nav { flex: 1; min-width: 0; padding-left: 4px; }
 .dc-scope-heading > .dc-icon-btn, .dc-scope-heading > .dc-grip { flex-shrink: 0; width: 18px; }
-.dc-scope-toolbar { display: flex; gap: 6px; padding: 10px 0 2px; }
-.dc-scope-toolbar .dc-btn { flex: 1; padding: 0 6px; min-width: 0; }
+/* Two buttons side by side, or one under the other where their words do not fit */
+.dc-scope-toolbar { display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 10px 0 2px; }
+.dc-scope-toolbar .dc-btn { flex: 1; padding: 0 6px; }
 .dc-scope-group { margin-bottom: 8px; }
 .dc-scope-group.dc-row-drop { box-shadow: inset 0 2px var(--dc-accent); }
 .dc-scope-group.dc-row-dragging { opacity: .45; }

@@ -41,31 +41,46 @@ with it: build `dref-ts` first.
 
 ## Releasing
 
-`dref-java` is published to Maven Central as `dev.dref:dref-validator`, through the
-Sonatype Central Portal.
+One version for all: `dev.dref:dref-validator` on Maven Central (through the Sonatype Central Portal),
+`@dref/validator` and `@dref/react` on npm. The specification has a version of its own. What is published
+cannot be taken back, only followed by a next version.
 
-1. **Once**: the namespace `dev.dref` is verified in the
-   [Central Portal](https://central.sonatype.com/) with a TXT record on `dref.dev`, and
-   the repository has the secrets `CENTRAL_TOKEN_USER`, `CENTRAL_TOKEN_PASSWORD` (a user
-   token of the Portal), `MAVEN_GPG_PRIVATE_KEY` and `MAVEN_GPG_PASSPHRASE` (the signing
-   key).
-2. `dev.regl:regl-java`, which it depends on, is on Maven Central in the version
-   `dref-java/pom.xml` names.
-3. Set the version in `dref-java/pom.xml`, commit, and push a tag: `git tag v0.2.1 && git
-   push origin v0.2.1`. The workflow `.github/workflows/publish.yml` runs
-   `mvn -Prelease clean deploy`: sources, javadoc, signatures, upload.
+**Once**: the namespace `dev.dref` is verified in the [Central Portal](https://central.sonatype.com/) with a TXT
+record on `dref.dev`, and the repository has the secrets `CENTRAL_TOKEN_USER`, `CENTRAL_TOKEN_PASSWORD` (a user token
+of the Portal), `MAVEN_GPG_PRIVATE_KEY` and `MAVEN_GPG_PASSPHRASE` (the signing key).
 
-By hand, with a `central` server in `~/.m2/settings.xml` holding the Portal token and a GPG
-key in your keyring:
+1. **Set the version** in `dref-java/pom.xml`, in the `package.json` and `package-lock.json` of `dref-ts`,
+   `dref-react` and `dref-spec`, and in the install lines of `dref-java/README.md`. The version of the specification
+   is in `dref-spec/SPECIFICATION.md`, `specification.json` and `README.md`. `dev.regl:regl-java` has to be on Maven
+   Central in the version `dref-java/pom.xml` names.
+2. **Push `main`** and wait until its CI run is green: the workflow that publishes runs no tests.
+3. **Maven Central**: push a tag. `.github/workflows/publish.yml` then runs `mvn -Prelease clean deploy`
+   (sources, javadoc, signatures, upload), and the version is public without another question.
+
+   ```bash
+   git tag v0.3.0 && git push origin v0.3.0
+   ```
+
+4. **npm**, `@dref/validator` first:
+
+   ```bash
+   (cd dref-ts && npm ci && npm publish)
+   ```
+
+   then `@dref/react`, which must ask for the published version and not for the folder next to it:
+
+   ```bash
+   (cd dref-react && npm ci && npm pkg set 'dependencies.@dref/validator=0.3.0' && npm publish; git checkout package.json)
+   ```
+
+5. **dref.dev** last: its build takes the specification and the packages from this repository.
+
+To publish on Maven Central by hand, with a `central` server in `~/.m2/settings.xml` holding the Portal token and a
+GPG key in your keyring:
 
 ```bash
-(cd dref-java && mvn -Prelease -DskipTests clean deploy)
+(cd dref-java && mvn -Prelease clean deploy)
 ```
-
-`dref-ts` and `dref-react` are published on npm as `@dref/validator` and `@dref/react`.
-When releasing a new version, run `npm publish` in `dref-ts` first, then in `dref-react`
-after swapping its `@dref/validator` dependency from `file:../dref-ts` to that published
-version (and restore `file:../dref-ts` afterwards for local builds).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to work on DRef and [SECURITY.md](SECURITY.md) to
 report a vulnerability.

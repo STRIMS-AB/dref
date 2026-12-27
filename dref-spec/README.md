@@ -9,7 +9,7 @@ implementations (`dref-java`, `dref-ts`, `dref-react`) follow what is written he
 
 | File | What |
 | --- | --- |
-| [`SPECIFICATION.md`](SPECIFICATION.md) | the specification, to read (version `1.2.0-draft`) |
+| [`SPECIFICATION.md`](SPECIFICATION.md) | the specification, to read (version `1.2.0`) |
 | `specification.json` | the same in one JSON file, for tools |
 | `domain.schema.json` | the JSON Schema every domain document follows, published as `https://dref.dev/schemas/v1/domain.json` |
 | `transformations-catalog.json` | the transformations a mapping can apply |

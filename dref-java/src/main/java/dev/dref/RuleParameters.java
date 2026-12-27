@@ -1,16 +1,18 @@
 package dev.dref;
 
+import dev.regl.Field;
 import dev.regl.ParameterType;
 import dev.regl.Range;
+import dev.regl.Rule;
 import dev.regl.RuleEvaluator;
 import dev.regl.RuleEvaluators;
 import dev.regl.RuleType;
+import dev.regl.TargetType;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 /**
@@ -25,6 +27,9 @@ final class RuleParameters {
 
     /** regl's limit on a {@code pattern}: a longer one is refused when it is evaluated. */
     private static final int MAX_PATTERN_LENGTH = 1000;
+
+    /** A pattern and a date format that every version of regl takes. */
+    private static final String PLAIN = "YYYY";
 
     private RuleParameters() {}
 
@@ -84,22 +89,48 @@ final class RuleParameters {
             return param instanceof Number number && (whole ? Values.isWhole(number) : Values.isFinite(number)) ? null
                     : whole ? "takes a whole number" : "takes a number";
         }
-        return evaluator.parameterType().isInstance(converted(evaluator, param)) ? null
-                : type == ParameterType.STRING ? "takes a text"
-                : "takes a parameter of type " + evaluator.parameterType().getSimpleName();
+        if (!evaluator.parameterType().isInstance(converted(evaluator, param))) {
+            return type == ParameterType.STRING ? "takes a text"
+                    : "takes a parameter of type " + evaluator.parameterType().getSimpleName();
+        }
+        if (builtIn == RuleType.DATE_FORMAT) {
+            String refused = refusal(builtIn, (String) param);
+            return refused == null ? null : "takes another format: " + refused;
+        }
+        return null;
     }
 
-    /** What is wrong with a regular expression, or {@code null}: regl refuses a long one when it runs it. */
+    /** What is wrong with a regular expression, or {@code null}: what regl says when it runs it. */
     static String problemOfPattern(String regex) {
         if (regex.length() > MAX_PATTERN_LENGTH) {
             return "Regex pattern is longer than " + MAX_PATTERN_LENGTH + " characters.";
         }
+        return refusal(RuleType.PATTERN, regex);
+    }
+
+    /**
+     * Why regl cannot run a rule with this pattern or date format, or {@code null} when it can. regl itself is asked,
+     * since its versions differ: 0.1 takes what {@code java.util.regex} takes and says no when the rule runs, 0.2 has
+     * a matcher of its own that takes less, limits a date format too, and says no when the field is made.
+     */
+    private static String refusal(RuleType type, String param) {
         try {
-            Pattern.compile(regex);
+            Field.of(TargetType.STRING, List.of(new Rule(type, param)));
+            RuleEvaluators.test(RuleEvaluators.require(type.code()), "", param);
             return null;
         } catch (PatternSyntaxException e) {
             return e.getDescription() + (e.getIndex() >= 0 ? " near index " + e.getIndex() : "");
+        } catch (IllegalArgumentException e) {
+            return e.getMessage();
         }
+    }
+
+    /**
+     * The rule to ask regl whether it fits a type. A pattern or a date format that regl refuses is another error than a
+     * rule for another type, so it is left out.
+     */
+    static Rule forItsType(Rule rule) {
+        return rule.isType(RuleType.PATTERN) || rule.isType(RuleType.DATE_FORMAT) ? new Rule(rule.builtInType(), PLAIN) : rule;
     }
 
     /**

@@ -1,5 +1,5 @@
 {
-  "version": "1.2.0-draft",
+  "version": "1.2.0",
   "title": "DRef Specification",
   "description": "Universal domain definition, validation, and mapping specification",
   "domain": {

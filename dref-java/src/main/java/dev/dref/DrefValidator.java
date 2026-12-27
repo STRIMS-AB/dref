@@ -189,7 +189,7 @@ public class DrefValidator {
         }
         if (prop.type() == FieldType.INFERRED) return null;
         try {
-            dev.regl.Field.of(valueType(prop, formats), List.of(rule));
+            dev.regl.Field.of(valueType(prop, formats), List.of(RuleParameters.forItsType(rule)));
             return null;
         } catch (IllegalArgumentException e) {
             return e.getMessage();

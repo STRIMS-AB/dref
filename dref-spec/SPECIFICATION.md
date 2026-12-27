@@ -1,6 +1,6 @@
 # DRef Specification — Open Domain Model, Validation & Mapping Contract
 
-**Version:** 1.2.0-draft  
+**Version:** 1.2.0  
 **Authority:** [dref.dev](https://dref.dev)  
 **Standard URI:** `https://dref.dev/specification.json`
 
