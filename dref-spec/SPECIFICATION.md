@@ -173,8 +173,7 @@ may be a **model reference** (`#Model`, §3.1) or an **embedded value model** (`
 
 Accepted **runtime values** for `Date`/`Time`/`DateTime` properties are governed by the domain's
 `defaults.formats` (§5.1): either a `String` in the declared format, or — when the domain declares the named
-`epoch`/`epochMillis` form — a whole number of Unix seconds/milliseconds. Not every validator checks the form of
-the `String`: see §5.3.
+`epoch`/`epochMillis` form — a whole number of Unix seconds/milliseconds.
 
 ### 3.1 Model References (`#Model`)
 
@@ -865,9 +864,10 @@ its whole name. What the record holds beyond the model is ignored.
   a `Number` that holds `"12.5"`, an `Integer` that holds `5.5`, a `Boolean` that holds `"yes"`.
 - **Dates and times** — a `Date`, `Time` or `DateTime` takes a `String` or a parsed date/time value of the
   language. With a domain's `defaults.formats` supplied to the validator, a property whose format is `epoch` or
-  `epochMillis` takes a whole number instead (§5.1). The Java validator also checks that a `String` is in the
-  declared format (a miss is a `format` error). The TypeScript validator does not, unless the property has a rule
-  that does, such as `isoDate` or `dateFormat`.
+  `epochMillis` takes a whole number instead (§5.1). A `String` has to be in the declared format, or in the ISO form
+  when the domain declares none; a miss is a `format` error, and none of the property's rules is evaluated. A day or
+  a time that does not exist, `2026-02-30` for example, is a miss. Given no formats at all, the TypeScript validator
+  uses the ISO forms, and the Java validator takes any `String`.
 - **Rules** — each rule that refuses the value is one error, or one warning (§4.2), named by the rule's `type`:
   `email`, `lessThan`.
 - **Lists** — anything but a list is one `type` error. `range`, `unique` and `notNull` judge the list itself, and

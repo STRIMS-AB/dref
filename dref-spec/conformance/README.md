@@ -93,8 +93,6 @@ and so on. The last one has `width` properties of the type `Number`, with the sa
 
 - The `custom` transform and Regl's custom rules, which need code.
 - A payload that is no object (§6.3): the answer to a `mapping` is a record, and here there is none.
-- Whether a text is a date in the format of the domain: the Java implementation checks it, the TypeScript one does not
-  (§5.3).
 - The values that Regl's two engines judge differently, and regular expressions that only one of them reads (§4.1, §4.7).
 
 ## Adding a case

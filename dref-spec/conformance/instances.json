@@ -443,6 +443,24 @@
       "expect": { "errors": [{ "field": "flag", "rule": "type" }] }
     },
     {
+      "name": "a text that is no date or time is not in the format",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading",
+      "data": { "day": "hello", "time": "hello", "at": "hello" },
+      "expect": { "errors": [{ "field": "day", "rule": "format" }, { "field": "time", "rule": "format" }, { "field": "at", "rule": "format" }] }
+    },
+    {
+      "name": "a day or a time that does not exist, and blanks around one, are not in the format",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading",
+      "data": { "day": "2026-02-30", "time": " 10:30:00", "at": "2026-01-02T24:00:00Z" },
+      "expect": { "errors": [{ "field": "day", "rule": "format" }, { "field": "time", "rule": "format" }, { "field": "at", "rule": "format" }] }
+    },
+    {
+      "name": "a DateTime in the ISO form may carry a fraction of a second",
+      "ask": "validateInstance", "domain": "readings", "model": "Reading",
+      "data": { "at": "2026-01-02T10:30:00.250Z" },
+      "expect": { "errors": [] }
+    },
+    {
       "name": "a number for a Date",
       "ask": "validateInstance", "domain": "readings", "model": "Reading", "data": { "day": 5 },
       "expect": { "errors": [{ "field": "day", "rule": "type" }] }

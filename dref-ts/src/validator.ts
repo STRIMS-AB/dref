@@ -9,7 +9,7 @@ import type {
   ValidationError,
   ValidationResult
 } from './types.js';
-import { formatOf, formatSlot, isEpochFormat, writeDateObject } from './dates.js';
+import { formatOf, formatSlot, isEpochFormat, readDate, writeDateObject } from './dates.js';
 import { hasValidDisplaySyntax, referencedDisplayProperties } from './display.js';
 import { MAX_OPENED_PROPERTIES, measureEmbedding } from './embedding.js';
 import { mappingTarget, transformIssue, validateMappingDefinition } from './mapper.js';
@@ -29,7 +29,7 @@ import {
 import { expandFieldTypes, expandModels, type ModelExpansion } from './resolve.js';
 import { fieldRefIssue, isFieldRef, isListRule, paramIssue, ruleCannotRun, ruleIssue, withSibling } from './rules.js';
 import { modelShapeErrors, shapeErrors } from './shape.js';
-import { equalValues, hasText, isObject, readValue, valueKind } from './values.js';
+import { equalValues, hasText, isObject, readValue, valueKind, trimBlanks } from './values.js';
 
 export function errorIssue(field: string, code: string, message: string): ValidationError {
   return { field, rule: code, message };
@@ -670,8 +670,9 @@ function checkValue(
 
 /**
  * Why a value is not one of a builtin field type, or null when it is. A `Date`, `Time` or `DateTime`
- * is a text or a JavaScript `Date`; when the domain declares an `epoch` or `epochMillis` format
- * for it, a whole number stands for the text, and anything else is a `format` error. Another type
+ * is a text in the domain's format (the ISO form without one) or a JavaScript `Date`; when the
+ * domain declares an `epoch` or `epochMillis` format for it, a whole number stands for the text,
+ * and anything else is a `format` error. Another type
  * than a builtin, on a model that is not resolved, tells nothing about its values.
  */
 function typeIssue(value: any, type: string, formats?: Formats): { rule: 'type' | 'format'; message: string } | null {
@@ -681,7 +682,10 @@ function typeIssue(value: any, type: string, formats?: Formats): { rule: 'type' 
     if (value instanceof Date && !Number.isNaN(value.getTime())) return null;
     const format = formatOf(slot, formats);
     if (value === null || value instanceof Date || !isEpochFormat(format)) {
-      return typeof value === 'string' ? null : expected('a date/time value');
+      if (typeof value !== 'string') return expected('a date/time value');
+      // `readDate` lets blanks around a date pass; a value of a record is exactly its format
+      if (value === trimBlanks(value) && readDate(value, format) !== null) return null;
+      return { rule: 'format', message: `Value '${value}' does not match date format '${format}'.` };
     }
     if (Number.isInteger(value)) return null;
     const unit = format === 'epochMillis' ? 'milliseconds' : 'seconds';

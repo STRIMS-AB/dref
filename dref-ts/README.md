@@ -59,9 +59,10 @@ Set `severity: 'warn'` on any rule to demote its failures from `errors` (blockin
 (non-blocking, so `isValid` remains `true`).
 
 Note on temporal strings: `validateInstance` checks that `Date`, `DateTime`, and `Time` values
-are strings or `Date` instances (or whole numbers when `defaults.formats` uses `epoch` or
-`epochMillis`). It does not perform lexical format checks on temporal strings unless explicit
-temporal rules (such as `isoDate` or `dateFormat`) are attached.
+are `Date` instances or strings in the format of `defaults.formats`, or in the ISO form
+(`YYYY-MM-DD`, `HH:mm:ss`, `YYYY-MM-DDTHH:mm:ssZ`) without one; under `epoch` or `epochMillis`
+they are whole numbers. Anything else in a string is a `format` error, so pass the domain's
+formats when it declares any.
 
 ## Write validation (`validateWrite`)
 

@@ -1129,8 +1129,9 @@ test('validateDomain: an epoch format takes the rules of an instant', () => {
     ["at ruleType: Field declares type DATETIME but rule 'after' targets STRING."], "the domain's formats apply");
 });
 
+// On a String, where only the rule reads the text: a DateTime, Time or Date is checked before its rules
 test('dateFormat: the ISO form of a DateTime may carry a fraction of a second', () => {
-  const at = { name: 'at', type: 'DateTime', rules: [{ type: 'dateFormat', param: 'YYYY-MM-DDTHH:mm:ssZ' }] };
+  const at = { name: 'at', type: 'String', rules: [{ type: 'dateFormat', param: 'YYYY-MM-DDTHH:mm:ssZ' }] };
   for (const value of ['2026-11-30T09:15:00Z', '2026-11-30T09:15:00.000Z', '2026-11-30T09:15:00.2Z',
     '2026-11-30T09:15:00.123456Z', '2026-11-30T09:15:00.123456789Z']) {
     assert.deepEqual(report(validateProperty(value, at)), [], value);
@@ -1143,14 +1144,14 @@ test('dateFormat: the ISO form of a DateTime may carry a fraction of a second', 
   }
 
   // A time and a date take no fraction, nor does another format of a DateTime
-  const opens = { name: 'opens', type: 'Time', rules: [{ type: 'dateFormat', param: 'HH:mm:ss' }] };
+  const opens = { name: 'opens', type: 'String', rules: [{ type: 'dateFormat', param: 'HH:mm:ss' }] };
   assert.equal(validateProperty('09:15:00', opens).isValid, true);
   assert.deepEqual(report(validateProperty('09:15:00.250', opens)),
     ['opens dateFormat: Value does not match required date format: HH:mm:ss']);
-  const day = { name: 'day', type: 'Date', rules: [{ type: 'dateFormat', param: 'YYYY-MM-DD' }] };
+  const day = { name: 'day', type: 'String', rules: [{ type: 'dateFormat', param: 'YYYY-MM-DD' }] };
   assert.equal(validateProperty('2026-11-30', day).isValid, true);
   assert.equal(validateProperty('2026-11-30T09:15:00.250Z', day).isValid, false);
-  const spaced = { name: 'at', type: 'DateTime', rules: [{ type: 'dateFormat', param: 'YYYY-MM-DD HH:mm:ss' }] };
+  const spaced = { name: 'at', type: 'String', rules: [{ type: 'dateFormat', param: 'YYYY-MM-DD HH:mm:ss' }] };
   assert.equal(validateProperty('2026-11-30 09:15:00', spaced).isValid, true);
   assert.equal(validateProperty('2026-11-30 09:15:00.250', spaced).isValid, false);
 
