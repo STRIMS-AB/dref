@@ -334,8 +334,11 @@ export function ruleIssue(rule: DrefRule, value: any): string | null {
         return unless(Number.isInteger(value) && value > 0, 'Value must be an integer greater than zero.');
       case 'negativeInteger':
         return unless(Number.isInteger(value) && value < 0, 'Value must be an integer less than zero.');
-      case 'multipleOf':
-        return unless(!(param > 0) || Math.abs(value % param) <= 0.000001, `Value must be a multiple of ${param}.`);
+      case 'multipleOf': {
+        // Rounding can leave the remainder just under the step instead of near 0, as for 0.3 and 0.1
+        const rest = Math.abs(value % param);
+        return unless(!(param > 0) || Math.min(rest, param - rest) <= 0.000001, `Value must be a multiple of ${param}.`);
+      }
       case 'precision': {
         const decimals = (plainDigits(value).split('.')[1] ?? '').length;
         return unless(decimals <= param, `Value has ${decimals} decimal places, maximum allowed is ${param}.`);
