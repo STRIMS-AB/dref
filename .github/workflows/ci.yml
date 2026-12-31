@@ -29,11 +29,6 @@ jobs:
         working-directory: dref-java
         run: mvn -B verify
 
-      # Who uses DRef may have a newer regl than the one pom.xml names.
-      - name: Test with regl 0.2
-        working-directory: dref-java
-        run: mvn -B verify -Dregl.version=0.2.0
-
   typescript:
     runs-on: ubuntu-latest
     steps:

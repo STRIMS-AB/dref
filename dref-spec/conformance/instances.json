@@ -135,6 +135,8 @@
             { "name": "positiveInteger", "type": "Number", "rules": [{ "type": "positiveInteger" }] },
             { "name": "negativeInteger", "type": "Number", "rules": [{ "type": "negativeInteger" }] },
             { "name": "multipleOf", "type": "Number", "rules": [{ "type": "multipleOf", "param": 5 }] },
+            { "name": "tenths", "type": "Number", "rules": [{ "type": "multipleOf", "param": 0.1 }] },
+            { "name": "cents", "type": "Number", "rules": [{ "type": "multipleOf", "param": 0.01 }] },
             { "name": "precision", "type": "Number", "rules": [{ "type": "precision", "param": 2 }] },
             { "name": "isTrue", "type": "Boolean", "rules": [{ "type": "isTrue" }] },
             { "name": "isFalse", "type": "Boolean", "rules": [{ "type": "isFalse" }] },
@@ -820,6 +822,18 @@
           { "field": "unique", "rule": "unique" }
         ]
       }
+    },
+    {
+      "name": "a decimal number is a multiple of a decimal step",
+      "ask": "validateInstance", "domain": "rules", "model": "Count",
+      "data": { "tenths": 0.3, "cents": 19.99 },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "a number between two decimal steps is refused",
+      "ask": "validateInstance", "domain": "rules", "model": "Count",
+      "data": { "tenths": 0.35, "cents": 19.995 },
+      "expect": { "errors": [{ "field": "tenths", "rule": "multipleOf" }, { "field": "cents", "rule": "multipleOf" }] }
     },
     {
       "name": "each element is checked at its position",
