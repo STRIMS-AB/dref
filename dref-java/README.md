@@ -14,12 +14,12 @@ specification, domain schema, transformation catalog, and example domain documen
 <dependency>
     <groupId>dev.dref</groupId>
     <artifactId>dref-validator</artifactId>
-    <version>0.3.0</version>
+    <version>0.3.1</version>
 </dependency>
 ```
 
 ```groovy
-implementation 'dev.dref:dref-validator:0.3.0'
+implementation 'dev.dref:dref-validator:0.3.1'
 ```
 
 ---

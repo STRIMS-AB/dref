@@ -58,7 +58,7 @@ of the Portal), `MAVEN_GPG_PRIVATE_KEY` and `MAVEN_GPG_PASSPHRASE` (the signing 
    (sources, javadoc, signatures, upload), and the version is public without another question.
 
    ```bash
-   git tag v0.3.0 && git push origin v0.3.0
+   git tag v0.3.1 && git push origin v0.3.1
    ```
 
 4. **npm**, `@dref/validator` first:
@@ -70,7 +70,7 @@ of the Portal), `MAVEN_GPG_PRIVATE_KEY` and `MAVEN_GPG_PASSPHRASE` (the signing 
    then `@dref/react`, which must ask for the published version and not for the folder next to it:
 
    ```bash
-   (cd dref-react && npm ci && npm pkg set 'dependencies.@dref/validator=0.3.0' && npm publish; git checkout package.json)
+   (cd dref-react && npm ci && npm pkg set 'dependencies.@dref/validator=0.3.1' && npm publish; git checkout package.json)
    ```
 
 5. **dref.dev** last: its build takes the specification and the packages from this repository.
