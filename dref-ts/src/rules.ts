@@ -1,8 +1,9 @@
 import { catalogRule, type RuleTarget } from './catalog.js';
-import { formatSlot, ISO_FORMATS, isEpochType, patternReader } from './dates.js';
+import { formatSlot, isEpochType, isIsoDate, isIsoDateTime, isIsoTime, matchesFormat, readInstant } from './dates.js';
 import { isEmbeddedValue } from './model.js';
 import type { DrefProperty, DrefRule, Formats } from './types.js';
-import { canonicalText, givenParam, isObject, plainDigits, readValue } from './values.js';
+import { isHttpUrl } from './url.js';
+import { canonicalText, givenParam, isObject, plainDigits, readValue, trimSpaces } from './values.js';
 
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 const UUID_REGEX = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -206,41 +207,13 @@ export function withSibling(rule: DrefRule, properties: DrefProperty[], record: 
 
 // A rule against a value -----------------------------------------------------------------------
 
-const ISO_DATETIME_VALUE = /^\d{4}-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z$/;
+/** The last instant regl takes as a Unix timestamp, in seconds: the start of the year 3000. */
+const LAST_EPOCH = 32503680000;
 
-/**
- * Whether a value is written in the ISO form of a `DateTime`, as the Java validator reads
- * it: the fields within their ranges, and nothing after 24:00:00, the end of a day.
- */
-function inIsoDateTimeForm(value: string): boolean {
-  const m = ISO_DATETIME_VALUE.exec(value);
-  if (!m) return false;
-  const [month, day, hour, minute, second] = m.slice(1, 6).map(Number);
-  if (month < 1 || month > 12 || day < 1 || day > 31 || minute > 59 || second > 59) return false;
-  return hour < 24 || (hour === 24 && minute === 0 && second === 0 && !/[1-9]/.test(m[6] ?? ''));
-}
+const isTimestamp = (value: number, last: number): boolean => Number.isInteger(value) && value >= 0 && value <= last;
 
-function inDateFormat(value: string, format: string): boolean {
-  switch (format) {
-    case 'YYYY-MM-DD':
-      return /^\d{4}-\d{2}-\d{2}$/.test(value) && !isNaN(Date.parse(value));
-    case ISO_FORMATS.dateTime:
-      return inIsoDateTimeForm(value);
-    case 'iso':
-    case 'iso8601':
-      return !isNaN(Date.parse(value));
-    default:
-      return patternReader(format).test(value);
-  }
-}
-
-function isHttpUrl(value: string): boolean {
-  try {
-    return /^https?:$/.test(new URL(value).protocol);
-  } catch {
-    return false;
-  }
-}
+/** How two dates or times follow each other: below 0, 0 or above 0. NaN, which is none of them, when one does not read. */
+const compareInstants = (a: string, b: string): number => (readInstant(a) ?? NaN) - (readInstant(b) ?? NaN);
 
 /**
  * What a rule says against a value, or null when it accepts it. A rule for another kind of
@@ -293,26 +266,23 @@ export function ruleIssue(rule: DrefRule, value: any): string | null {
       case 'uppercase':
         return unless(value === value.toUpperCase(), 'Value must be all uppercase.');
       case 'trimmed':
-        return unless(value === value.trim(), 'Value must not have leading or trailing whitespace.');
+        return unless(value === trimSpaces(value), 'Value must not have leading or trailing whitespace.');
       case 'notEmpty':
-        return unless(value.trim() !== '', 'Value cannot be blank or empty.');
+        return unless(trimSpaces(value) !== '', 'Value cannot be blank or empty.');
       case 'enum':
         return unless(param.includes(value), `Value '${value}' is not in allowed values: [${param.join(', ')}].`);
       case 'dateFormat':
-        return unless(inDateFormat(value, param), `Value does not match required date format: ${param}`);
+        return unless(matchesFormat(value, param), `Value does not match required date format: ${param}`);
       case 'isoDate':
-        return unless(inDateFormat(value, 'YYYY-MM-DD'), 'Value must be a valid ISO-8601 date (YYYY-MM-DD).');
+        return unless(isIsoDate(value), 'Value must be a valid ISO-8601 date (YYYY-MM-DD).');
       case 'isoDateTime':
-        return unless(
-          /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(value) && !isNaN(Date.parse(value)),
-          'Value must be a valid ISO-8601 date-time timestamp.'
-        );
+        return unless(isIsoDateTime(value), 'Value must be a valid ISO-8601 date-time timestamp.');
       case 'isoTime':
-        return unless(/^\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(value), 'Value must be a valid ISO-8601 time (HH:mm:ss).');
+        return unless(isIsoTime(value), 'Value must be a valid ISO-8601 time (HH:mm:ss).');
       case 'after':
-        return unless(Date.parse(value) > Date.parse(param), `Value '${value}' must be chronologically after '${param}'.`);
+        return unless(compareInstants(value, param) > 0, `Value '${value}' must be chronologically after '${param}'.`);
       case 'before':
-        return unless(Date.parse(value) < Date.parse(param), `Value '${value}' must be chronologically before '${param}'.`);
+        return unless(compareInstants(value, param) < 0, `Value '${value}' must be chronologically before '${param}'.`);
     }
   }
 
@@ -344,10 +314,10 @@ export function ruleIssue(rule: DrefRule, value: any): string | null {
         return unless(decimals <= param, `Value has ${decimals} decimal places, maximum allowed is ${param}.`);
       }
       case 'epoch':
-        return unless(Number.isInteger(value) && value >= 0, 'Value must be a valid whole-number Unix timestamp in seconds.');
+        return unless(isTimestamp(value, LAST_EPOCH), 'Value must be a valid whole-number Unix timestamp in seconds.');
       case 'epochMillis':
         return unless(
-          Number.isInteger(value) && value >= 0,
+          isTimestamp(value, LAST_EPOCH * 1000),
           'Value must be a valid whole-number Unix timestamp in milliseconds.'
         );
     }

@@ -87,6 +87,39 @@
         }
       ]
     },
+    "texts": {
+      "name": "Texts",
+      "models": [
+        {
+          "name": "Text",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "isoDate", "type": "String", "list": true, "rules": [{ "type": "isoDate" }] },
+            { "name": "isoDateTime", "type": "String", "list": true, "rules": [{ "type": "isoDateTime" }] },
+            { "name": "isoTime", "type": "String", "list": true, "rules": [{ "type": "isoTime" }] },
+            { "name": "dateFormat", "type": "String", "list": true, "rules": [{ "type": "dateFormat", "param": "HH:mm:ss" }] },
+            { "name": "after", "type": "String", "list": true, "rules": [{ "type": "after", "param": "2026-01-01" }] },
+            { "name": "before", "type": "String", "list": true, "rules": [{ "type": "before", "param": "2026-01-01" }] },
+            { "name": "url", "type": "String", "list": true, "rules": [{ "type": "url" }] },
+            { "name": "trimmed", "type": "String", "list": true, "rules": [{ "type": "trimmed" }] },
+            { "name": "notEmpty", "type": "String", "list": true, "rules": [{ "type": "notEmpty" }] }
+          ]
+        }
+      ]
+    },
+    "instants": {
+      "name": "Instants", "defaults": { "formats": { "date": "epoch", "dateTime": "epochMillis" } },
+      "models": [
+        {
+          "name": "Instant",
+          "properties": [
+            { "name": "id", "type": "String", "key": true },
+            { "name": "epoch", "type": "Date", "list": true, "rules": [{ "type": "epoch" }] },
+            { "name": "epochMillis", "type": "DateTime", "list": true, "rules": [{ "type": "epochMillis" }] }
+          ]
+        }
+      ]
+    },
     "rules": {
       "name": "Rules",
       "models": [
@@ -783,6 +816,143 @@
           { "field": "after", "rule": "after" },
           { "field": "before", "rule": "before" },
           { "field": "enum", "rule": "enum" }
+        ]
+      }
+    },
+    {
+      "name": "a day that does not exist is no ISO date, and neither before nor after another",
+      "ask": "validateInstance", "domain": "texts", "model": "Text",
+      "data": {
+        "isoDate": ["2024-02-29", "2026-02-30", "2026-02-29", "2026-04-31", "2026-13-01", "2026-01-00"],
+        "isoDateTime": ["2024-02-29T10:00:00Z", "2026-02-30T10:00:00Z", "2026-04-31T10:00"],
+        "after": ["2026-02-30", "2026-02-30T10:00:00Z"],
+        "before": ["2025-02-30", "2025-02-30T10:00:00Z"]
+      },
+      "expect": {
+        "errors": [
+          { "field": "isoDate[1]", "rule": "isoDate" },
+          { "field": "isoDate[2]", "rule": "isoDate" },
+          { "field": "isoDate[3]", "rule": "isoDate" },
+          { "field": "isoDate[4]", "rule": "isoDate" },
+          { "field": "isoDate[5]", "rule": "isoDate" },
+          { "field": "isoDateTime[1]", "rule": "isoDateTime" },
+          { "field": "isoDateTime[2]", "rule": "isoDateTime" },
+          { "field": "after[0]", "rule": "after" },
+          { "field": "after[1]", "rule": "after" },
+          { "field": "before[0]", "rule": "before" },
+          { "field": "before[1]", "rule": "before" }
+        ]
+      }
+    },
+    {
+      "name": "an ISO date-time has a T, and its offset may be hours alone",
+      "ask": "validateInstance", "domain": "texts", "model": "Text",
+      "data": {
+        "isoDateTime": ["2026-01-31T10:00", "2026-01-31T10:00:00.250", "2026-01-31T10:00:00+01", "2026-01-31T10:00:00+01:30", "2026-01-31 10:00", "2026-01-31 10:00:00Z", "2026-01-31T25:00:00Z", "2026-01-31T10:60:00Z", "2026-01-31T10:00:00+19"],
+        "after": ["2026-01-31T10:00:00+01", "2026-01-31 10:00"],
+        "before": ["2025-12-31T10:00:00-01", "2025-12-31 10:00"]
+      },
+      "expect": {
+        "errors": [
+          { "field": "isoDateTime[4]", "rule": "isoDateTime" },
+          { "field": "isoDateTime[5]", "rule": "isoDateTime" },
+          { "field": "isoDateTime[6]", "rule": "isoDateTime" },
+          { "field": "isoDateTime[7]", "rule": "isoDateTime" },
+          { "field": "isoDateTime[8]", "rule": "isoDateTime" },
+          { "field": "after[1]", "rule": "after" },
+          { "field": "before[1]", "rule": "before" }
+        ]
+      }
+    },
+    {
+      "name": "numbers out of range are no time",
+      "ask": "validateInstance", "domain": "texts", "model": "Text",
+      "data": {
+        "isoTime": ["00:00", "23:59:59", "10:30:00.250", "99:99:99", "24:00:00", "23:60", "23:59:60"],
+        "dateFormat": ["00:00:00", "23:59:59", "99:99:99", "25:00:00", "23:60:00", "23:59:60"]
+      },
+      "expect": {
+        "errors": [
+          { "field": "isoTime[3]", "rule": "isoTime" },
+          { "field": "isoTime[4]", "rule": "isoTime" },
+          { "field": "isoTime[5]", "rule": "isoTime" },
+          { "field": "isoTime[6]", "rule": "isoTime" },
+          { "field": "dateFormat[2]", "rule": "dateFormat" },
+          { "field": "dateFormat[3]", "rule": "dateFormat" },
+          { "field": "dateFormat[4]", "rule": "dateFormat" },
+          { "field": "dateFormat[5]", "rule": "dateFormat" }
+        ]
+      }
+    },
+    {
+      "name": "after and before read a time without an offset in UTC, and no other way to write a date",
+      "ask": "validateInstance", "domain": "texts", "model": "Text",
+      "data": {
+        "after": ["2026-01-01T00:00:01", "1767225601", "1767225600001", "2026-01-01T00:30:00+01:00", "2026-01-01T00:00:00", "January 5, 2026", "2026-1-2"],
+        "before": ["2026-01-01T00:30:00+01:00", "2025-12-31T23:59:59", "1767225599", "2026-01-01T00:00:00", "January 5, 2025", "2025-1-2"]
+      },
+      "expect": {
+        "errors": [
+          { "field": "after[3]", "rule": "after" },
+          { "field": "after[4]", "rule": "after" },
+          { "field": "after[5]", "rule": "after" },
+          { "field": "after[6]", "rule": "after" },
+          { "field": "before[3]", "rule": "before" },
+          { "field": "before[4]", "rule": "before" },
+          { "field": "before[5]", "rule": "before" }
+        ]
+      }
+    },
+    {
+      "name": "an address has no blank, no quote and no brace in it, and any port",
+      "ask": "validateInstance", "domain": "texts", "model": "Text",
+      "data": {
+        "url": ["http://localhost:8080/a?b=c&d[]=e#f", "HTTPS://a.se", "https://[::1]:80/", "https://\u00e5\u00e4\u00f6.se/\u00e5", "https://a.se/x%20y", "https://a.se:99999", "https://a.se/x y", "https://a.se/\"x\"", "https://a.se/{id}", "https://a.se/%zz", " https://a.se", "https://a.se\n", "https://", "ftp://a.se"]
+      },
+      "expect": {
+        "errors": [
+          { "field": "url[6]", "rule": "url" },
+          { "field": "url[7]", "rule": "url" },
+          { "field": "url[8]", "rule": "url" },
+          { "field": "url[9]", "rule": "url" },
+          { "field": "url[10]", "rule": "url" },
+          { "field": "url[11]", "rule": "url" },
+          { "field": "url[12]", "rule": "url" },
+          { "field": "url[13]", "rule": "url" }
+        ]
+      }
+    },
+    {
+      "name": "a no-break space is a character like any other, and a control character is a blank",
+      "ask": "validateInstance", "domain": "texts", "model": "Text",
+      "data": {
+        "trimmed": ["\u00a0a\u00a0", "\u00a0", "a\t", "\na", "a\u0001"],
+        "notEmpty": ["\u00a0", "\t \n", "\u0001"]
+      },
+      "expect": {
+        "errors": [
+          { "field": "trimmed[2]", "rule": "trimmed" },
+          { "field": "trimmed[3]", "rule": "trimmed" },
+          { "field": "trimmed[4]", "rule": "trimmed" },
+          { "field": "notEmpty[1]", "rule": "notEmpty" },
+          { "field": "notEmpty[2]", "rule": "notEmpty" }
+        ]
+      }
+    },
+    {
+      "name": "the rules epoch and epochMillis take no instant after the start of the year 3000",
+      "ask": "validateInstance", "domain": "instants", "model": "Instant",
+      "data": {
+        "epoch": [0, 32503680000, 32503680001, 1767225600000, -1],
+        "epochMillis": [0, 32503680000000, 32503680000001, -1]
+      },
+      "expect": {
+        "errors": [
+          { "field": "epoch[2]", "rule": "epoch" },
+          { "field": "epoch[3]", "rule": "epoch" },
+          { "field": "epoch[4]", "rule": "epoch" },
+          { "field": "epochMillis[2]", "rule": "epochMillis" },
+          { "field": "epochMillis[3]", "rule": "epochMillis" }
         ]
       }
     },

@@ -122,6 +122,18 @@ export function trimBlanks(text: string): string {
   return text.slice(start, end);
 }
 
+/**
+ * A text without the spaces, line breaks and control characters around it. These are the ones that the
+ * rules `trimmed` and `notEmpty` mean in every language; a no-break space is not among them.
+ */
+export function trimSpaces(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && text[start] <= ' ') start++;
+  while (end > start && text[end - 1] <= ' ') end--;
+  return text.slice(start, end);
+}
+
 /** A text without the blanks around it, and with one space for several blanks in a row. */
 export function collapseBlanks(text: string): string {
   return trimBlanks(text.replace(/[ \t\r\n\u00a0]+/g, ' '));

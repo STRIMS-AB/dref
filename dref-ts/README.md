@@ -399,6 +399,19 @@ describeRule('range', { min: 2 }); // 'Restricts the number of items in a list t
 it targets and the parameter it takes, and DRef's marker `immutable`. `describeRule` puts a rule's parameter in its sentence (a list as its items,
 a range as its bounds, `$field` as the value of that field; "…" while there is none).
 
+## Coming from 0.3.1
+
+Some rules judged a text differently from the Java validator. They now answer as it does
+([specification](../dref-spec/SPECIFICATION.md), §4.1):
+
+- **Refused now**: a day that does not exist (`2026-02-30`) and a blank in place of the `T`, for `isoDate`,
+  `isoDateTime`, `after` and `before`; numbers out of range (`99:99:99`), for `isoTime` and `dateFormat`; an address
+  with a blank, a quote or a brace in it, for `url`; an instant after the year 3000, for `epoch` and `epochMillis`.
+- **Accepted now**: an offset in hours alone (`+01`), for `isoDateTime`; any port, for `url`; a no-break space at an
+  end or alone, for `trimmed` and `notEmpty`.
+- **`after` and `before`** read ISO dates and times only, not `January 5, 2026`, and a time without an offset is in UTC,
+  where it was in the time zone of the browser.
+
 ## Coming from 0.2
 
 The functions of 0.2 are all there. These answers are different:

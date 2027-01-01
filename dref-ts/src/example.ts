@@ -1,5 +1,5 @@
 import type { DomainDocument, DomainModel, DrefProperty, DrefRule, Formats } from './types.js';
-import { formatOf, formatSlot, isEpochFormat, readDate, writeDate, type DateParts } from './dates.js';
+import { formatOf, formatSlot, isEpochFormat, readDate, readInstant, writeDate, type DateParts } from './dates.js';
 import { getRules } from './model.js';
 import { resolveModels } from './resolve.js';
 import { isFieldRef, isListRule, withSibling } from './rules.js';
@@ -178,8 +178,8 @@ function instant(bound: unknown, format: string): number | null {
   if (typeof bound === 'number') return format === 'epoch' ? bound : bound / 1000;
   if (typeof bound !== 'string') return null;
   const read = isEpochFormat(format) ? null : readDate(bound, format, SAMPLE_DAY);
-  const iso = Date.parse(bound) / 1000;
-  return read ?? (Number.isFinite(iso) ? iso : null);
+  const iso = readInstant(bound);
+  return read ?? (iso === null ? null : iso / 1000);
 }
 
 // ---------------------------------------------------------------------------

@@ -439,18 +439,32 @@ assertion laid on top, so a port is still bounded:
 
 For the authoritative specification of rule parameters, target types, scalar type guards, and localized messages, refer directly to the **Regl Specification**.
 
-Regl's engines for Java and TypeScript do not judge every value alike. A record with one of these values can pass in a
-browser and be refused by a server, or the other way round:
+DRef judges a text by these rules the same way in every language:
+
+- **`isoDate`** — a day that exists, as `2026-01-31`. `2026-02-30` is refused.
+- **`isoDateTime`** — a day that exists, a `T`, and a time as `10:00` or `10:00:00`, which may carry a fraction of one
+  to nine digits after its seconds. `Z` or an offset may follow, and the offset may be hours alone:
+  `2026-01-31T10:00:00+01`. A blank in place of the `T` is refused.
+- **`isoTime`** — a time of day from `00:00` to `23:59:59`, with or without its seconds. `99:99:99` is refused.
+- **`dateFormat`** — a text in the pattern, with its numbers within their ranges: `99:99:99` is not in `HH:mm:ss`. It
+  does not ask whether the month has the day, so `30/02/2026` is in `DD/MM/YYYY`. Where the day has to exist, take
+  `isoDate` or the type `Date`.
+- **`after`**, **`before`** — compare what `isoDate` and `isoDateTime` accept, and whole numbers of seconds or
+  milliseconds written as a text. Without an offset a time is in UTC. Any other text is refused.
+- **`epoch`**, **`epochMillis`** — an instant from 1970 to the start of the year 3000, so milliseconds where seconds
+  belong are refused.
+- **`url`** — an address that begins with `http:` or `https:` and is written as RFC 2396 has it, with letters of any
+  language. A blank, a quote, a brace or a `%` without its two digits is refused. Any port is accepted.
+- **`trimmed`**, **`notEmpty`** — look for spaces, tabs, line breaks and control characters (up to U+0020). A no-break
+  space is a character like any other.
+
+What is left are rare forms. A record with one of these values can pass in a browser and be refused by a server, or the
+other way round:
 
 | Rule | Only TypeScript accepts | Only Java accepts |
 | :--- | :--- | :--- |
-| `isoDate`, `isoDateTime` | a day that does not exist: `2026-02-30` | |
-| `isoDateTime` | a blank in place of the `T`: `2026-01-31 10:00` | an offset in hours alone: `2026-01-31T10:00:00+01` |
-| `isoTime`, `dateFormat` | numbers that are no time or date: `99:99:99` | |
-| `after`, `before` | what `isoDate` and `isoDateTime` accept only there | what they accept only there |
-| `epoch`, `epochMillis` | an instant after the year 3000, such as milliseconds where seconds belong | |
-| `url` | a blank or a quote in the address: `https://a.se/x y` | a port above 65535 |
-| `trimmed`, `notEmpty` | | a no-break space at an end, or alone |
+| `dateFormat` | a value in a pattern with two letters side by side that are no token, or with a quote, a bracket, a brace or a `#`: `Day 07` in `Day DD` | numbers out of range in a pattern with hours and seconds but no minutes |
+| `dateFormat`, `after`, `before` | | a year with a sign: `+12026-01-01T00:00:00Z` |
 
 A `pattern` has its own differences (§4.7).
 
