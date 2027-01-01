@@ -235,7 +235,7 @@
       },
       "after": {
         "name": "Orders", "version": "2.0.0", "description": "Orders of the shop.",
-        "defaults": { "formats": { "dateTime": "epoch" } }, "scopes": [{ "name": "sales" }],
+        "defaults": { "formats": { "dateTime": "YYYY-MM-DDTHH:mm:ssZ" } }, "scopes": [{ "name": "sales" }],
         "models": [
           {
             "name": "Order",
@@ -4304,6 +4304,352 @@
           { "severity": "NON_BREAKING", "code": "propertyAdded", "model": "Order", "property": "comment" },
           { "severity": "UNKNOWN", "code": "extensionChanged", "model": "Order", "extension": "acme.storage" }
         ]
+      }
+    },
+    {
+      "name": "a DateTime changes from ISO text to seconds",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              {
+                "name": "id",
+                "type": "String",
+                "key": true
+              },
+              {
+                "name": "placedAt",
+                "type": "DateTime"
+              },
+              {
+                "name": "dueDate",
+                "type": "Date"
+              },
+              {
+                "name": "cutoff",
+                "type": "Time"
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "defaults": {
+          "formats": {
+            "dateTime": "epoch"
+          }
+        },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              {
+                "name": "id",
+                "type": "String",
+                "key": true
+              },
+              {
+                "name": "placedAt",
+                "type": "DateTime"
+              },
+              {
+                "name": "dueDate",
+                "type": "Date"
+              },
+              {
+                "name": "cutoff",
+                "type": "Time"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          {
+            "severity": "BREAKING",
+            "code": "propertyFormatChanged",
+            "model": "Order",
+            "property": "placedAt"
+          }
+        ]
+      }
+    },
+    {
+      "name": "seconds become milliseconds",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "defaults": {
+          "formats": {
+            "dateTime": "epoch"
+          }
+        },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              {
+                "name": "id",
+                "type": "String",
+                "key": true
+              },
+              {
+                "name": "placedAt",
+                "type": "DateTime"
+              },
+              {
+                "name": "dueDate",
+                "type": "Date"
+              },
+              {
+                "name": "cutoff",
+                "type": "Time"
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "defaults": {
+          "formats": {
+            "dateTime": "epochMillis"
+          }
+        },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              {
+                "name": "id",
+                "type": "String",
+                "key": true
+              },
+              {
+                "name": "placedAt",
+                "type": "DateTime"
+              },
+              {
+                "name": "dueDate",
+                "type": "Date"
+              },
+              {
+                "name": "cutoff",
+                "type": "Time"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          {
+            "severity": "BREAKING",
+            "code": "propertyFormatChanged",
+            "model": "Order",
+            "property": "placedAt"
+          }
+        ]
+      }
+    },
+    {
+      "name": "another pattern for a Date and a Time",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              {
+                "name": "id",
+                "type": "String",
+                "key": true
+              },
+              {
+                "name": "placedAt",
+                "type": "DateTime"
+              },
+              {
+                "name": "dueDate",
+                "type": "Date"
+              },
+              {
+                "name": "cutoff",
+                "type": "Time"
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "defaults": {
+          "formats": {
+            "date": "DD/MM/YYYY",
+            "time": "HH:mm"
+          }
+        },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              {
+                "name": "id",
+                "type": "String",
+                "key": true
+              },
+              {
+                "name": "placedAt",
+                "type": "DateTime"
+              },
+              {
+                "name": "dueDate",
+                "type": "Date"
+              },
+              {
+                "name": "cutoff",
+                "type": "Time"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": false,
+        "changes": [
+          {
+            "severity": "BREAKING",
+            "code": "propertyFormatChanged",
+            "model": "Order",
+            "property": "dueDate"
+          },
+          {
+            "severity": "BREAKING",
+            "code": "propertyFormatChanged",
+            "model": "Order",
+            "property": "cutoff"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the ISO form said in three ways",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              {
+                "name": "id",
+                "type": "String",
+                "key": true
+              },
+              {
+                "name": "placedAt",
+                "type": "DateTime"
+              },
+              {
+                "name": "dueDate",
+                "type": "Date"
+              },
+              {
+                "name": "cutoff",
+                "type": "Time"
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "defaults": {
+          "formats": {
+            "date": "iso8601",
+            "time": "HH:mm:ss",
+            "dateTime": "iso8601"
+          }
+        },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              {
+                "name": "id",
+                "type": "String",
+                "key": true
+              },
+              {
+                "name": "placedAt",
+                "type": "DateTime"
+              },
+              {
+                "name": "dueDate",
+                "type": "Date"
+              },
+              {
+                "name": "cutoff",
+                "type": "Time"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": []
+      }
+    },
+    {
+      "name": "a format that no property uses",
+      "ask": "compatibility",
+      "domain": {
+        "name": "Orders",
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              {
+                "name": "id",
+                "type": "String",
+                "key": true
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "name": "Orders",
+        "defaults": {
+          "formats": {
+            "dateTime": "epoch"
+          }
+        },
+        "models": [
+          {
+            "name": "Order",
+            "properties": [
+              {
+                "name": "id",
+                "type": "String",
+                "key": true
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "compatible": true,
+        "changes": []
       }
     }
   ]

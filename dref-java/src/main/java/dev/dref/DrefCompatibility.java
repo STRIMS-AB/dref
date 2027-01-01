@@ -75,7 +75,7 @@ public final class DrefCompatibility {
                         "Model '" + bm.name() + "' was removed."));
                 continue;
             }
-            diffModel(bm, am, judges, changes);
+            diffModel(bm, am, formatsOf(before), formatsOf(after), judges, changes);
         }
         for (DomainModel am : afterModels.values()) {
             if (!beforeModels.containsKey(am.name())) {
@@ -91,6 +91,10 @@ public final class DrefCompatibility {
         return changes.stream().allMatch(c -> c.severity() == Severity.NON_BREAKING);
     }
 
+    private static Formats formatsOf(DrefDomain domain) {
+        return domain == null ? Formats.ISO : domain.formats();
+    }
+
     private static Map<String, DomainModel> indexModels(DrefDomain domain) {
         Map<String, DomainModel> map = new LinkedHashMap<>();
         if (domain != null) {
@@ -101,7 +105,8 @@ public final class DrefCompatibility {
         return map;
     }
 
-    private static void diffModel(DomainModel before, DomainModel after, Map<String, ExtensionJudge> judges, List<Change> changes) {
+    private static void diffModel(DomainModel before, DomainModel after, Formats beforeFormats,
+                                  Formats afterFormats, Map<String, ExtensionJudge> judges, List<Change> changes) {
         String m = before.name();
         if (!Objects.equals(before.scope(), after.scope())) {
             changes.add(new Change(Severity.BREAKING, m, null, "modelScopeChanged",
@@ -135,7 +140,7 @@ public final class DrefCompatibility {
         }
 
         diffMappings(m, before.mapsFrom(), after.mapsFrom(), changes);
-        diffProperties(before, after, judges, changes);
+        diffProperties(before, after, beforeFormats, afterFormats, judges, changes);
     }
 
     /** One change for each key whose extension is not the same: added, removed, or with something else in it. */
@@ -227,7 +232,8 @@ public final class DrefCompatibility {
         }
     }
 
-    private static void diffProperties(DomainModel before, DomainModel after, Map<String, ExtensionJudge> judges, List<Change> changes) {
+    private static void diffProperties(DomainModel before, DomainModel after, Formats beforeFormats,
+                                       Formats afterFormats, Map<String, ExtensionJudge> judges, List<Change> changes) {
         String m = before.name();
         Map<String, Property> bProps = new LinkedHashMap<>();
         for (Property p : before.properties()) bProps.putIfAbsent(p.name(), p);
@@ -242,6 +248,7 @@ public final class DrefCompatibility {
                 continue;
             }
             diffProperty(before, after, bp, ap, judges, changes);
+            diffFormat(m, bp, ap, beforeFormats, afterFormats, changes);
         }
         for (Property ap : aProps.values()) {
             if (!bProps.containsKey(ap.name())) {
@@ -329,6 +336,17 @@ public final class DrefCompatibility {
         }
         diffRelation(m, p, bp.relation(), ap.relation(), changes);
         diffRules(m, p, bp.rules(), ap.rules(), changes);
+    }
+
+    /** The form the values of a date or time are written in: one that stays of its type may be written in another. */
+    private static void diffFormat(String m, Property bp, Property ap, Formats before, Formats after,
+                                   List<Change> changes) {
+        if (bp.type() != ap.type() || !bp.type().isTemporal()) return;
+        String was = before.outputSpec(bp.type());
+        String is = after.outputSpec(ap.type());
+        if (was.equals(is)) return;
+        changes.add(new Change(Severity.BREAKING, m, bp.name(), "propertyFormatChanged",
+                "Property '" + m + "." + bp.name() + "' format changed from '" + was + "' to '" + is + "'."));
     }
 
     private static void diffRelation(String m, String p, PropertyRelation before, PropertyRelation after,

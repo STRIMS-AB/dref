@@ -6,7 +6,8 @@ import type {
   DrefExtensions,
   DrefProperty,
   DrefRule,
-  ExtensionJudge
+  ExtensionJudge,
+  Formats
 } from './types.js';
 import {
   effectiveAuthority,
@@ -16,6 +17,7 @@ import {
   propertyIsImmutable,
   SENSITIVITIES
 } from './model.js';
+import { formatOf, formatSlot } from './dates.js';
 import { resolveModels } from './resolve.js';
 import { isFieldRef } from './rules.js';
 import { isValidTtl, parseTtlSeconds } from './validator.js';
@@ -63,6 +65,7 @@ export function diffCompatibility(
         continue;
       }
       diffProperty(label, bm, am, bp, ap, reportProperty);
+      diffFormat(label, bp, ap, before.defaults?.formats, after.defaults?.formats, reportProperty);
       diffExtensions(label, bp.extensions, ap.extensions, judges, reportProperty);
     }
     for (const [property, ap] of aProps) {
@@ -225,6 +228,15 @@ function diffProperty(label: string, bm: DomainModel, am: DomainModel, bp: DrefP
   diffRelation('inverse relation', 'inverseRelation', textOf(bp.relation?.inverse), textOf(ap.relation?.inverse));
 
   diffRules(label, getRules(bp), getRules(ap), report);
+}
+
+/** The form the values of a date or time are written in: one that stays of its type may be written in another. */
+function diffFormat(label: string, bp: DrefProperty, ap: DrefProperty, before: Formats | undefined, after: Formats | undefined, report: Report): void {
+  const slot = formatSlot(bp.type);
+  if (slot === undefined || bp.type !== ap.type) return;
+  const was = formatOf(slot, before);
+  const is = formatOf(slot, after);
+  if (was !== is) report('BREAKING', 'propertyFormatChanged', `${label} format changed from '${was}' to '${is}'.`);
 }
 
 /** A rule as it is compared: what says a default is left out. */

@@ -945,6 +945,7 @@ every change is `NON_BREAKING`.
 | A property is removed | `propertyRemoved` | |
 | A property is added: `required` / not `required` | `requiredPropertyAdded` | `propertyAdded` |
 | The type of a property's values | `propertyTypeChanged` | |
+| The format of a `Date`, `DateTime` or `Time` property (`defaults.formats`, §5.1) | `propertyFormatChanged` | |
 | The model a `#Model` property refers to | `propertyReferenceChanged` | |
 | The model an `@ValueModel` property holds | `propertyEmbeddedValueChanged` | |
 | A property's `list` / `key` | `propertyListChanged` / `propertyKeyChanged` | |
@@ -968,7 +969,11 @@ every change is `NON_BREAKING`.
   changes with it, and is reported too. Values are compared as in §4.8, a `ttl` by its duration
   (`1M` is `30d`), and an attribute that says its default is no change: `"count": { "min": 0 }`,
   `"severity": "error"` or `"param": null`. Blanks around a `display`, a `description` or a `unit` make no
-  difference, and a blank one is none. What the table does not name is not compared, `defaults.formats` for example.
+  difference, and a blank one is none. What the table does not name is not compared.
+- **Formats** — `defaults.formats` is compared on each `Date`, `DateTime` and `Time` property that keeps its type: a
+  format that no property uses makes no change. The formats are compared as they apply, so an absent slot, `iso8601`
+  and the ISO pattern of the slot are one format. Any other change is `BREAKING`: the values stored and sent so far
+  are written in the old one.
 - **Added or removed whole** — a model that is added or removed is one change, and so is a property. What it holds,
   such as its rules and extensions, is not reported separately.
 - **Embedded values** — a change inside a value model is reported once, on that model, not on the properties that

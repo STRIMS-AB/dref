@@ -920,6 +920,11 @@
         "description": "The type of a property's values changes."
       },
       {
+        "code": "propertyFormatChanged",
+        "severity": "BREAKING",
+        "description": "The format of a Date, DateTime or Time property changes."
+      },
+      {
         "code": "propertyReferenceChanged",
         "severity": "BREAKING",
         "description": "The model a '#Model' property refers to changes."
