@@ -4468,6 +4468,117 @@
       },
       "mayRefuse": true,
       "expect": { "errors": [{ "field": "to", "rule": "required" }] }
+    },
+    {
+      "name": "attributes that DRef does not have, in every part of a document",
+      "ask": "validateDomain",
+      "domain": {
+        "$schema": "https://dref.dev/schemas/v1/domain.json",
+        "name": "Shop",
+        "descripton": "What we sell",
+        "defaults": {
+          "formats": { "date": "YYYY-MM-DD", "datetime": "epoch" },
+          "fields": { "code": { "type": "String", "sensitvity": "secret", "rules": [{ "type": "maxLength", "param": 8, "parm": 9 }] } }
+        },
+        "scopes": [{ "name": "sales", "descr": "Orders" }],
+        "models": [
+          {
+            "name": "Customer",
+            "properties": [{ "name": "id", "type": "String", "key": true }]
+          },
+          {
+            "name": "Order",
+            "scope": "sales",
+            "tll": "30d",
+            "count": { "min": 0, "maximum": 5 },
+            "mapsFrom": [
+              {
+                "name": "Web shop",
+                "provder": "web",
+                "fields": ["id", { "from": "mail", "too": "email", "to": "email", "transform": ["trim", { "type": "prefix", "param": "x", "params": "y" }] }]
+              }
+            ],
+            "properties": [
+              { "name": "id", "type": "String", "key": true },
+              { "name": "email", "type": "String", "requierd": true, "rules": [{ "type": "email", "sevrity": "warn" }] },
+              { "name": "customer", "type": "#Customer", "relation": { "as": "buyer", "inverze": "orders" } }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errors": [],
+        "warnings": [
+          { "field": "descripton", "rule": "unknownAttribute" },
+          { "field": "defaults.formats.datetime", "rule": "unknownAttribute" },
+          { "field": "defaults.fields.code.sensitvity", "rule": "unknownAttribute" },
+          { "field": "defaults.fields.code.rules[0].parm", "rule": "unknownAttribute" },
+          { "field": "scopes[0].descr", "rule": "unknownAttribute" },
+          { "field": "models[1].tll", "rule": "unknownAttribute" },
+          { "field": "models[1].count.maximum", "rule": "unknownAttribute" },
+          { "field": "models[1].mapsFrom[0].provder", "rule": "unknownAttribute" },
+          { "field": "models[1].mapsFrom[0].fields[1].too", "rule": "unknownAttribute" },
+          { "field": "models[1].mapsFrom[0].fields[1].transform[1].params", "rule": "unknownAttribute" },
+          { "field": "models[1].properties[1].requierd", "rule": "unknownAttribute" },
+          { "field": "models[1].properties[1].rules[0].sevrity", "rule": "unknownAttribute" },
+          { "field": "models[1].properties[2].relation.inverze", "rule": "unknownAttribute" }
+        ]
+      }
+    },
+    {
+      "name": "an attribute with the name of something every object of a language has",
+      "ask": "validateDomain",
+      "domain": { "name": "Shop", "constructor": "Kim", "toString": "Shop" },
+      "expect": {
+        "errors": [],
+        "warnings": [{ "field": "constructor", "rule": "unknownAttribute" }, { "field": "toString", "rule": "unknownAttribute" }]
+      }
+    },
+    {
+      "name": "where a document may hold other names, and an unknown attribute that is null",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "owner": null,
+        "defaults": { "currency": "EUR" },
+        "extensions": { "acme.storage": { "tabel": "shop" } },
+        "models": [
+          {
+            "name": "Order",
+            "extensions": { "acme.storage": { "tabel": "orders" } },
+            "mapsFrom": [
+              { "name": "Web shop", "fields": [{ "from": "id", "transform": [{ "type": "replace", "param": { "pattern": "-", "replacement": "", "flag": "g" } }] }] }
+            ],
+            "properties": [{ "name": "id", "type": "String", "key": true, "extensions": { "acme.storage": { "colunm": "id" } } }]
+          }
+        ]
+      },
+      "expect": { "errors": [] }
+    },
+    {
+      "name": "an unknown attribute beside an error",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [{ "name": "Order", "scpoe": "sales", "scope": "gone", "properties": [{ "name": "id", "type": "String", "key": true }] }]
+      },
+      "expect": {
+        "errors": [{ "field": "Order", "rule": "unknownScope" }],
+        "warnings": [{ "field": "models[0].scpoe", "rule": "unknownAttribute" }]
+      }
+    },
+    {
+      "name": "a misspelled name leaves the property without one",
+      "ask": "validateDomain",
+      "domain": {
+        "name": "Shop",
+        "models": [{ "name": "Order", "properties": [{ "name": "id", "type": "String", "key": true }, { "nmae": "total", "type": "Number" }] }]
+      },
+      "mayRefuse": true,
+      "expect": {
+        "errors": [{ "field": "models[0].properties[1].name", "rule": "shape" }],
+        "warnings": [{ "field": "models[0].properties[1].nmae", "rule": "unknownAttribute" }]
+      }
     }
   ]
 }

@@ -3,6 +3,7 @@ package dev.dref;
 import dev.regl.Rule;
 import dev.regl.RuleType;
 import dev.regl.Range;
+import dev.regl.ValidationError;
 import dev.regl.ValidationResult;
 
 import java.util.ArrayList;
@@ -13,6 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 
 /**
  * In-memory representation of a DRef Domain Document: the domain configuration
@@ -40,6 +42,8 @@ public class DrefDomain {
     private String description;
     private DomainDefaults defaults;
     private Map<String, Object> extensions = Map.of();
+    /** What {@link #from} passed over in the document it read; none for a domain that is built. */
+    private List<ValidationError> unknownAttributes = List.of();
 
     /** Mutable — {@link #addScope}/{@link #removeScope}/{@link #scope(String)}. */
     private final List<DomainScope> scopes = new CopyOnWriteArrayList<>();
@@ -72,6 +76,9 @@ public class DrefDomain {
      * {@code String}/{@code Number}/{@code Boolean}. Structure mirrors the JSON
      * Schema at {@code dref-spec/domain.schema.json}.
      *
+     * <p>An attribute that DRef does not have, such as a misspelled one, is ignored, and {@link #validate()}
+     * warns about it. When the document is refused, the message names these attributes too: one of them may be why.
+     *
      * @throws IllegalArgumentException if these objects cannot hold the document: something in it has the
      *         wrong shape, such as a text where a list belongs, or is one of the errors that
      *         the specification marks with † (§5.6). The message says what and where.
@@ -80,7 +87,19 @@ public class DrefDomain {
         if (map == null) {
             throw new IllegalArgumentException("Domain document map cannot be null.");
         }
-        Part document = Part.of(map, "");
+        List<ValidationError> unknownAttributes = Attributes.unknownIn(map);
+        try {
+            DrefDomain domain = read(Part.of(map, ""));
+            domain.unknownAttributes = unknownAttributes;
+            return domain;
+        } catch (IllegalArgumentException refused) {
+            if (unknownAttributes.isEmpty()) throw refused;
+            throw new IllegalArgumentException(refused.getMessage() + " " + unknownAttributes.stream()
+                    .map(ValidationError::message).collect(Collectors.joining(" ")), refused);
+        }
+    }
+
+    private static DrefDomain read(Part document) {
         String name = document.text("name");
         if (name == null) {
             throw new IllegalArgumentException("Domain document requires a 'name'.");
@@ -117,6 +136,12 @@ public class DrefDomain {
     public String description() { return description; }
     public DomainDefaults defaults() { return defaults; }
     public Map<String, Object> extensions() { return extensions; }
+
+    /**
+     * A warning for each attribute that DRef does not have in the document {@link #from} read. The places are those of
+     * that document: a later change of this domain does not move them.
+     */
+    List<ValidationError> unknownAttributes() { return unknownAttributes; }
 
     /** The domain's default formats, falling back to ISO when not declared. */
     public Formats formats() {
@@ -186,7 +211,8 @@ public class DrefDomain {
     /**
      * Validates this domain document: configuration, scopes, models (each via
      * {@link DrefValidator#validateModel}) and the model scope references and
-     * mapping definitions.
+     * mapping definitions. An attribute that DRef does not have in the document that {@link #from}
+     * read is an {@code unknownAttribute} warning.
      */
     public ValidationResult validate() {
         return DrefValidator.validateDomain(this);

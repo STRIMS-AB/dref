@@ -120,9 +120,32 @@ function fieldsAt(place, document) {
   }
 }
 
+/** The document without what it has at these places. */
+function without(places, value, place = '') {
+  if (Array.isArray(value)) return value.map((item, i) => without(places, item, `${place}[${i}]`));
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value)
+    .map(([key, held]) => [key, held, place ? `${place}.${key}` : key])
+    .filter(([, , at]) => !places.includes(at))
+    .map(([key, held, at]) => [key, without(places, held, at)]));
+}
+
 const covered = new Set();
 
-function checkDocument(where, c, document) {
+/** Checks the warnings of a document, and gives the document without what they are about. */
+function checkWarnings(where, { expect: { warnings = [] } }, document) {
+  if (warnings.length === 0) return document;
+  for (const { rule, field } of warnings) {
+    if (!spec.errors.documentWarnings.some((w) => w.rule === rule)) fail(where, `specification.json has no warning '${rule}'`);
+    if (!placesIn(document).includes(field)) fail(where, `the document has nothing at '${field}'`);
+    covered.add(`warning ${rule} at <place>`);
+  }
+  if (isDomain(document)) fail(where, 'domain.schema.json has nothing against the attributes of the document');
+  return without(warnings.map((w) => w.field), document);
+}
+
+function checkDocument(where, c, given) {
+  const document = checkWarnings(where, c, given);
   if (c.expect.errors.length === 0) {
     // For validateDomain a blank text or null is as none, while the schema refuses it.
     const refused = !isDomain(withoutNulls(document)) && !isDomain.errors.every((e) => isBlank(e.data));
@@ -222,6 +245,7 @@ const transforms = Object.values(spec.transformations).flatMap((t) => Object.key
 const toCover = [
   ...Object.keys(QUESTIONS).map((ask) => `question ${ask}`),
   ...documentErrors.flatMap((e) => list(e.field).map((place) => `error ${e.rule} at ${place}`)),
+  ...spec.errors.documentWarnings.flatMap((w) => list(w.field).map((place) => `warning ${w.rule} at ${place}`)),
   ...[...spec.errors.record, ...spec.errors.write].map((e) => `error ${e.rule} of a record`),
   ...spec.compatibility.changes.flatMap((x) => list(x.severity).map((severity) => `change ${severity} ${x.code}`)),
   ...transforms.map((id) => `transform ${id}`),

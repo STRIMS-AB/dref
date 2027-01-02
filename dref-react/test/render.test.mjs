@@ -412,3 +412,11 @@ test('react: every text of the designer is a label', () => {
     assert.deepEqual([...new Set(said.filter(isText))], [], JSON.stringify(view));
   }
 });
+
+test('react: a warning of the validator is an issue that is shown, not only counted', () => {
+  let state;
+  const initial = { name: 'Shop', defaults: { fields: { code: { type: 'String', sensitvity: 'secret' } } } };
+  renderToString(React.createElement(() => { state = useDomainComposer({ initial }); return null; }));
+  assert.equal(state.status, 'warnings');
+  assert.deepEqual(state.issues.all.map((i) => `${i.severity} ${i.rule} ${i.field}`), ['warning unknownAttribute defaults.fields.code.sensitvity']);
+});

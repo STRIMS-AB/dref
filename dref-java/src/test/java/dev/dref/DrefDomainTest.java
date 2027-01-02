@@ -258,4 +258,21 @@ public class DrefDomainTest {
                 Map.of("id", "o-1", "price", Map.of("amount", "10")), d.model("Order")).errors().stream()
                 .map(e -> e.field() + " " + e.rule()).toList());
     }
+
+    @Test
+    void aMisspelledAttributeIsNamedAlsoWhenTheDocumentIsRefused() {
+        Map<String, Object> key = Map.of("name", "id", "type", "String", "key", true);
+        DrefDomain read = DrefDomain.from(Map.of("name", "Shop", "models", List.of(Map.of("name", "Order",
+                "properties", List.of(key, Map.of("name", "total", "type", "Number", "requierd", true))))));
+        ValidationResult result = read.validate();
+        assertTrue(result.isValid());
+        assertEquals(List.of("'models[0].properties[1].requierd' is not an attribute of DRef, so it is ignored."),
+                result.warnings().stream().map(w -> w.message()).toList());
+
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> DrefDomain.from(
+                Map.of("name", "Shop", "models", List.of(Map.of("name", "Order",
+                        "properties", List.of(key, Map.of("name", "total", "tpye", "Number")))))));
+        assertEquals("Property requires a 'name' and a 'type'. "
+                + "'models[0].properties[1].tpye' is not an attribute of DRef, so it is ignored.", refused.getMessage());
+    }
 }

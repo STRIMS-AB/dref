@@ -155,7 +155,7 @@ export function useDomainComposer(options: UseDomainComposerOptions = {}): Domai
   // What is checked: the document, with the host's own types known. What is saved declares none of them
   const checked = useMemo(() => withExtraTypes(document, extraTypes), [document, extraTypes]);
   const result = useMemo<ValidationResult>(() => (validate ?? validateDocumentOrWarn)(checked), [checked, validate]);
-  const issues = useMemo(() => indexIssues(checked, validate ? (result as never) : undefined), [checked, result, validate]);
+  const issues = useMemo(() => indexIssues(checked, result as never), [checked, result]);
   const status: UseComposerStatus = !result.isValid ? 'invalid' : result.warnings.length > 0 ? 'warnings' : 'valid';
 
   const emit = useCallback(

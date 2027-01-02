@@ -458,7 +458,14 @@
     }
   },
   "errors": {
-    "description": "What the reference validators report. Each error has the rule that is broken and the field it is about. One error does not hide another, except for shape, and the order in which they are reported has no meaning. domain.schema.json checks the shape of a document and validateDomain what it means: a document has to pass both. The schema also refuses an attribute that DRef does not have, which validateDomain ignores, and null in place of an attribute, which validateDomain takes as absent. An implementation that reads a document into its own objects before it checks it may refuse the document instead of reporting an error marked mayRefuse, with an exception that says why, when those objects cannot hold it.",
+    "description": "What the reference validators report. Each error has the rule that is broken and the field it is about. One error does not hide another, except for shape, and the order in which they are reported has no meaning. domain.schema.json checks the shape of a document and validateDomain what it means: a document has to pass both. Warnings do not make a document invalid, and a document with errors has them too. The schema also refuses an attribute that DRef does not have, for which validateDomain gives a warning, and null in place of an attribute, which validateDomain takes as absent. An implementation that reads a document into its own objects before it checks it may refuse the document instead of reporting an error marked mayRefuse, with an exception that says why, when those objects cannot hold it. The exception then names the attributes that DRef does not have.",
+    "documentWarnings": [
+      {
+        "rule": "unknownAttribute",
+        "field": "<place>",
+        "description": "An attribute that DRef does not have, such as a misspelled one: models[0].properties[1].requierd. It is ignored. One that is null is none. What defaults holds beside formats and fields, what an extension holds and the param of a rule or a transform are not looked at."
+      }
+    ],
     "document": [
       {
         "rule": "shape",

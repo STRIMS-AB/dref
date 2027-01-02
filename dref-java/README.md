@@ -97,8 +97,12 @@ A document that cannot be read throws an `IllegalArgumentException` that says wh
 text where a list belongs (`models[0].properties[1].rules must be a list, but got 'email'.`), an
 undeclared field type, an unknown base, a cycle, a name shadowing a builtin, or a rule with a wrong
 parameter. Names are read exactly as the specification writes them: `String` is a type, `string`
-is not. An attribute that DRef does not have, such as a misspelled one, is ignored: only the JSON
-Schema (`https://dref.dev/schemas/v1/domain.json`) refuses it.
+is not.
+
+An attribute that DRef does not have, such as a misspelled one, is ignored, and `domain.validate()` says so
+in its warnings: `unknownAttribute` on `models[0].properties[1].requierd`. The domain stays valid; the JSON
+Schema (`https://dref.dev/schemas/v1/domain.json`) refuses the document. When `from` refuses a document, its
+message names these attributes too, because one may be the reason (`tpye` in place of `type`).
 
 `domain.validate()` (and `DrefValidator.validateModel`) reports every rule that cannot run on its
 property (`unknownRule`, `ruleType`, `rulePattern`, `param`; specification §4.7), and checks that

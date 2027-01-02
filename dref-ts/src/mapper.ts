@@ -11,7 +11,7 @@ import type {
 } from './types.js';
 import { formatOf, formatSlot, ISO_FORMATS, isEpochFormat, readDate, writeDate } from './dates.js';
 import { followPath, type PropertyPath } from './model.js';
-import { mappingShapeErrors } from './shape.js';
+import { mappingShapeErrors, mappingUnknownAttributes } from './shape.js';
 import { givenParam, hasText, isObject, plainDigits, readValue, trimBlanks, writeValue } from './values.js';
 
 type CustomResolver = (reference: string) => ((value: any) => any) | undefined;
@@ -357,7 +357,8 @@ export function transformIssue(transform: string | Transform): { rule: string; m
  */
 export function validateMappingDefinition(mapping: MappingDefinition): ValidationResult {
   const errors = mappingShapeErrors(mapping);
-  if (errors.length > 0) return { isValid: false, errors, warnings: [] };
+  const warnings = mappingUnknownAttributes(mapping);
+  if (errors.length > 0) return { isValid: false, errors, warnings };
   if (!hasText(mapping.name)) {
     errors.push({ field: 'name', rule: 'required', message: 'Mapping definition requires a name.' });
   }
@@ -378,5 +379,5 @@ export function validateMappingDefinition(mapping: MappingDefinition): Validatio
       errors.push({ field: 'to', rule: 'required', message: 'A multi-field mapping requires a `to` target property.' });
     }
   }
-  return { isValid: errors.length === 0, errors, warnings: [] };
+  return { isValid: errors.length === 0, errors, warnings };
 }

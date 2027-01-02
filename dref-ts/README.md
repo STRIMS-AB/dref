@@ -139,7 +139,8 @@ import {
   validateMappingDefinition
 } from '@dref/validator';
 
-// validateDomain(document):       validates a whole Domain Document envelope and all models
+// validateDomain(document):       validates a whole Domain Document envelope and all models, and warns
+//                                 about attributes that DRef does not have
 // locateErrors(document):         the same errors, each with the position of the scope, model,
 //                                 property, or mapping it is about, for a designer that shows it there
 // shapeErrors(document):          only what is wrong with its shape: a text where a list belongs
@@ -158,8 +159,12 @@ referenced key, and reports them on that property.
 A document of a wrong shape, such as one whose `models` is not a list, has `shape` errors and no
 others: `models[0].properties[1].rules`, "Expected a list, got string.". The other functions of this
 package, such as `resolveModels` and `fromDocument`, take a valid document: check one that comes from
-outside first. The JSON Schema (`https://dref.dev/schemas/v1/domain.json`) also refuses an attribute
-that DRef does not have, such as a misspelled one, which `validateDomain` ignores.
+outside first.
+
+An attribute that DRef does not have, such as a misspelled one, is ignored, and `validateDomain` says so
+in `warnings`: `unknownAttribute` on `models[0].properties[1].requierd`. The document stays valid; the
+JSON Schema (`https://dref.dev/schemas/v1/domain.json`) refuses it. `validateModel` and
+`validateMappingDefinition` warn too.
 
 ## DRef 1.1.0 helpers
 

@@ -30,7 +30,7 @@ whole document: its field types, its formats and its other models count.
 
 | `ask` | What else the case gives | `expect` |
 | :--- | :--- | :--- |
-| `validateDomain` (§5.6) | | the errors of the document |
+| `validateDomain` (§5.6) | | the errors and warnings of the document |
 | `validateInstance` (§5.3) | `model`, `data`; with `"stored": true` the record is checked against the durable model (§3.3) | the errors and warnings of the record |
 | `validateWrite` (§5.3) | `model`, `data`, `writer` (`null` for none); maybe `previous` and `requireUnowned` | the errors and warnings of the write |
 | `compatibility` (§5.4) | `after`, the later version of `domain`; maybe `judges` | `compatible` and the `changes` |

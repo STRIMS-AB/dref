@@ -279,7 +279,7 @@ export interface ValidationResult {
   isValid: boolean;
   /** Blocking issues — the result is invalid when this is non-empty. */
   errors: ValidationError[];
-  /** Non-blocking issues from warn-only rules. */
+  /** Non-blocking issues: from warn-only rules, and the attributes of a document that DRef does not have. */
   warnings: ValidationError[];
 }
 

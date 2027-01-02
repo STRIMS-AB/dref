@@ -1078,11 +1078,18 @@ in the model alone, and `validateMappingDefinition` finds those of the last two 
 | `duplicateFrom` | the source field | §6.2 |
 | `required` † | `name`, `from` or `to` | A mapping has no name, or a field mapping has no `from`, or several and no `to`. A blank text is none. |
 
-The schema is stricter in two ways. It refuses an attribute that DRef does not have, such as a misspelled one, which
-`validateDomain` ignores. And it refuses `null` in place of an attribute, which `validateDomain` takes as absent.
+`validateDomain` also reports warnings. They do not make a document invalid, and a document with errors has them too.
+
+| `rule` | `field` | What is ignored |
+| :--- | :--- | :--- |
+| `unknownAttribute` | the place | An attribute that DRef does not have, such as a misspelled one: `models[0].properties[1].requierd`. One that is `null` is none. What `defaults` holds beside `formats` and `fields` (§5.1), what an extension holds (§5.5) and the `param` of a rule or a transform are not looked at. |
+
+The schema is stricter in two ways. It refuses an attribute that DRef does not have, which is only a warning here. And
+it refuses `null` in place of an attribute, which `validateDomain` takes as absent.
 
 † An implementation that reads a document into its own objects before it checks it may refuse the document instead,
-with an exception that says why, when those objects cannot hold it. The Java implementation does.
+with an exception that says why, when those objects cannot hold it. The Java implementation does. The exception then
+names the attributes that DRef does not have.
 
 ---
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateModel, validateDomain, validateProperty, validateInstance, validateInstanceOrThrow, validateWrite, validateWriteOrThrow, DrefValidationError, resolveModels, modelHasCountRange, classifyModel, propertyIsImmutable, modelIsImmutable, modelIsMutable } from '../dist/index.js';
+import { validateModel, validateDomain, validateMappingDefinition, validateProperty, validateInstance, validateInstanceOrThrow, validateWrite, validateWriteOrThrow, DrefValidationError, resolveModels, modelHasCountRange, classifyModel, propertyIsImmutable, modelIsImmutable, modelIsMutable } from '../dist/index.js';
 
 test('validateProperty: string rules', () => {
   const prop = {
@@ -1159,4 +1159,18 @@ test('dateFormat: the ISO form of a DateTime may carry a fraction of a second', 
   const entry = { name: 'Entry', properties: [{ ...at, required: true }, { ...at, name: 'seen', list: true }] };
   assert.equal(validateInstance({ at: '2026-11-30T09:15:00.250Z', seen: ['2026-11-30T09:15:00Z', '2026-11-30T09:16:00.500Z'] }, entry).isValid, true);
   assert.equal(validateInstance({ at: '2026-11-30T09:15:00.250Z', seen: ['2026-11-30T09:15:00Z', '2026-11-30T09:16:00.Z'] }, entry).isValid, false);
+});
+
+test('unknownAttribute: a model and a mapping by themselves warn too, and a resolved model has none', () => {
+  const warned = ({ isValid, warnings }) => [isValid, ...warnings.map((w) => `${w.field} ${w.rule}`)];
+  const key = { name: 'id', type: 'String', key: true };
+  assert.deepEqual(warned(validateModel({ name: 'Order', properties: [{ ...key, requierd: true }] })), [true, 'properties[0].requierd unknownAttribute']);
+  assert.deepEqual(warned(validateMappingDefinition({ name: 'Web shop', fields: [{ from: 'id', too: 'id' }] })), [true, 'fields[0].too unknownAttribute']);
+
+  const place = { name: 'Place', properties: [{ name: 'city', type: 'String', rules: [{ type: 'immutable' }] }] };
+  const order = { name: 'Order', properties: [key, { name: 'at', type: '@Place' }, { name: 'parent', type: '#Order' }] };
+  for (const model of resolveModels({ name: 'Shop', models: [place, order] })) assert.deepEqual(validateModel(model).warnings, []);
+
+  const [warning] = validateDomain({ name: 'Shop', models: [{ ...order, properties: [{ ...key, requierd: true }] }] }).warnings;
+  assert.equal(warning.message, "'models[0].properties[0].requierd' is not an attribute of DRef, so it is ignored.");
 });

@@ -28,7 +28,7 @@ import {
 } from './model.js';
 import { expandFieldTypes, expandModels, type ModelExpansion } from './resolve.js';
 import { fieldRefIssue, isFieldRef, isListRule, paramIssue, ruleCannotRun, ruleIssue, withSibling } from './rules.js';
-import { modelShapeErrors, shapeErrors } from './shape.js';
+import { modelShapeErrors, modelUnknownAttributes, shapeErrors, unknownAttributes } from './shape.js';
 import { equalValues, hasText, isObject, readValue, valueKind, trimBlanks } from './values.js';
 
 export function errorIssue(field: string, code: string, message: string): ValidationError {
@@ -106,11 +106,11 @@ function throwIfInvalid(result: ValidationResult): void {
 // The errors of a document (specification §5.6) -------------------------------------------------
 
 /** What is wrong, without the part of the document it is in, as the validation results have it. */
-function toResult(errors: DocumentError[]): ValidationResult {
+function toResult(errors: DocumentError[], warnings: ValidationError[]): ValidationResult {
   return {
     isValid: errors.length === 0,
     errors: errors.map(({ field, rule, message }) => ({ field, rule, message })),
-    warnings: []
+    warnings
   };
 }
 
@@ -129,7 +129,7 @@ function toResult(errors: DocumentError[]): ValidationResult {
  */
 export function validateModel(model: DomainModel, formats?: Formats): ValidationResult {
   const wrongShape = modelShapeErrors(model);
-  return toResult(wrongShape.length > 0 ? wrongShape : modelErrors(model, formats));
+  return toResult(wrongShape.length > 0 ? wrongShape : modelErrors(model, formats), modelUnknownAttributes(model));
 }
 
 /**
@@ -278,9 +278,10 @@ export function validateModelOrThrow(model: DomainModel): void {
  * and each model with everything it gets from them, from the models it refers to and from the
  * value models it holds. The specification lists every error (§5.6). None hides another, but
  * for `shape`: of a document that has a text where a list belongs, nothing else can be told.
+ * An attribute that DRef does not have, such as a misspelled one, is an `unknownAttribute` warning.
  */
 export function validateDomain(domain: DomainDocument): ValidationResult {
-  return toResult(locateErrors(domain));
+  return toResult(locateErrors(domain), unknownAttributes(domain));
 }
 
 /**

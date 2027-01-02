@@ -74,7 +74,7 @@ same('attributes of a mapping', {
   'specification.json': inSpec(spec.mappings.definition.attributes),
 });
 
-// Errors of a document
+// Errors and warnings of a document
 const error = (rule, field, mayRefuse) => `${rule} at ${field}${mayRefuse ? ', may refuse' : ''}`;
 same('errors', {
   'SPECIFICATION.md': rows('5.6').filter(([rule]) => rule !== '`rule`').flatMap(([rules, field]) => {
@@ -82,7 +82,7 @@ same('errors', {
     const fields = inWords[field] ? [inWords[field]] : names(field).map(([name]) => name);
     return names(rules).flatMap(([rule, mark]) => fields.map((f) => error(rule, f, mark === '†')));
   }),
-  'specification.json': [...spec.errors.document, ...spec.errors.model].flatMap((e) =>
+  'specification.json': [...spec.errors.document, ...spec.errors.model, ...spec.errors.documentWarnings].flatMap((e) =>
     list(e.field).map((field) => error(e.rule, field, e.mayRefuse))),
 });
 

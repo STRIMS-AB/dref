@@ -265,11 +265,12 @@ public class DrefValidator {
      * duplicate scope names, duplicate model names (domain-wide), each model, that
      * each model's optional scope reference targets a declared scope, every
      * embedded mapping definition, and what the models say of one another: references,
-     * relations and embedded values.
+     * relations and embedded values. It warns about the attributes DRef does not have
+     * ({@code unknownAttribute}) in the document the domain was read from.
      */
     public static ValidationResult validateDomain(DrefDomain domain) {
         List<ValidationError> errors = new ArrayList<>();
-        List<ValidationError> warnings = new ArrayList<>();
+        List<ValidationError> warnings = new ArrayList<>(domain.unknownAttributes());
 
         if (Values.isBlank(domain.name())) {
             errors.add(new ValidationError("name", "required", null, "Domain document must have a name."));
