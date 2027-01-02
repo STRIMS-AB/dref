@@ -15,3 +15,6 @@ playwright-report/
 .vscode/
 .DS_Store
 *.local
+
+# npm packages packed by scripts/pack-npm.mjs
+npm-packages/

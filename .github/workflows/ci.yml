@@ -2,13 +2,18 @@ name: CI
 
 # Every push: the Java validator (it needs dev.regl:regl-java from Maven Central), then the
 # TypeScript validator, the React composer, and the example domain documents of the
-# specification checked with the validator.
+# specification checked with the validator. Also that all versions agree, and that the npm
+# packages can be packed and installed. publish.yml runs all of this before it publishes.
 
 on:
   push:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   dref-java:
@@ -38,6 +43,9 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Versions
+        run: node scripts/check-versions.mjs
+
       - name: dref-ts
         working-directory: dref-ts
         run: npm ci && npm run build && npm test
@@ -49,3 +57,12 @@ jobs:
       - name: dref-spec
         working-directory: dref-spec
         run: npm ci && npm run validate
+
+      - name: Pack the npm packages
+        run: node scripts/pack-npm.mjs npm-packages
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-packages
+          path: npm-packages/*.tgz
+          if-no-files-found: error

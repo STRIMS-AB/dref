@@ -1,11 +1,18 @@
-name: Publish to Maven Central
+name: Publish
 
-# A tag v1.2.3 publishes dev.dref:dref-validator. The version is the one in
-# dref-java/pom.xml; the tag only starts the run. dev.regl:regl-java must be on Maven
-# Central first: dref-validator depends on it.
+# A tag v1.2.3 publishes all three packages, in this order:
+#   1. every version in the repository has to be the one of the tag (scripts/check-versions.mjs)
+#   2. all of ci.yml, on the tagged commit; it also packs the npm packages
+#   3. @dref/validator, then @dref/react, on npm
+#   4. dev.dref:dref-validator on Maven Central
+# A step that fails stops what comes after it. When something is published already, use
+# "Re-run failed jobs" on the run: what is out stays out and the rest follows.
 #
-# Secrets: CENTRAL_TOKEN_USER and CENTRAL_TOKEN_PASSWORD (a user token of the Central
-# Portal, where the namespace dev.dref is verified), MAVEN_GPG_PRIVATE_KEY and
+# npm needs no secret: each of the two packages names this repository and this file as its
+# trusted publisher on npmjs.com. Renaming this file breaks that.
+#
+# Maven Central, secrets: CENTRAL_TOKEN_USER and CENTRAL_TOKEN_PASSWORD (a user token of the
+# Central Portal, where the namespace dev.dref is verified), MAVEN_GPG_PRIVATE_KEY and
 # MAVEN_GPG_PASSPHRASE (the key the artifacts are signed with).
 
 on:
@@ -13,8 +20,53 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: read
+
 jobs:
-  publish:
+  versions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: The tag and all versions agree
+        run: node scripts/check-versions.mjs "$GITHUB_REF_NAME"
+
+  test:
+    needs: versions
+    uses: ./.github/workflows/ci.yml
+
+  npm:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusts this run by it
+    steps:
+      - uses: actions/checkout@v4
+
+      # Trusted publishing needs npm 11.5.1 or later, which comes with Node 24
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-packages
+          path: npm-packages
+
+      - name: Publish @dref/validator
+        run: scripts/publish-npm.sh npm-packages/validator.tgz
+
+      - name: Publish @dref/react
+        run: scripts/publish-npm.sh npm-packages/react.tgz
+
+  maven:
+    needs: npm
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,7 +81,8 @@ jobs:
           gpg-private-key: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
           gpg-passphrase: MAVEN_GPG_PASSPHRASE
 
-      - name: Publish
+      # The tests ran on this same commit, in the job "test"
+      - name: Publish dev.dref:dref-validator
         working-directory: dref-java
         run: mvn -B -Prelease -DskipTests clean deploy
         env:

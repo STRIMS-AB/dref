@@ -45,42 +45,46 @@ One version for all: `dev.dref:dref-validator` on Maven Central (through the Son
 `@dref/validator` and `@dref/react` on npm. The specification has a version of its own. What is published
 cannot be taken back, only followed by a next version.
 
-**Once**: the namespace `dev.dref` is verified in the [Central Portal](https://central.sonatype.com/) with a TXT
-record on `dref.dev`, and the repository has the secrets `CENTRAL_TOKEN_USER`, `CENTRAL_TOKEN_PASSWORD` (a user token
-of the Portal), `MAVEN_GPG_PRIVATE_KEY` and `MAVEN_GPG_PASSPHRASE` (the signing key).
+A tag publishes everything: `.github/workflows/publish.yml` checks that all versions are the one of the tag, runs the
+whole CI on the tagged commit, and then publishes the two npm packages and the Maven one.
+
+**Once**:
+
+- *Maven Central*: the namespace `dev.dref` is verified in the [Central Portal](https://central.sonatype.com/) with a
+  TXT record on `dref.dev`, and the repository has the secrets `CENTRAL_TOKEN_USER`, `CENTRAL_TOKEN_PASSWORD` (a user
+  token of the Portal), `MAVEN_GPG_PRIVATE_KEY` and `MAVEN_GPG_PASSPHRASE` (the signing key).
+- *npm*: both packages have this workflow as their
+  [trusted publisher](https://docs.npmjs.com/trusted-publishers), so no npm token is kept anywhere. An owner of the
+  packages runs this with npm 11.15 or later, and confirms with the second factor:
+
+  ```bash
+  npm trust github @dref/validator --repo STRIMS-AB/dref --file publish.yml --allow-publish
+  npm trust github @dref/react --repo STRIMS-AB/dref --file publish.yml --allow-publish
+  ```
+
+  npm drops a trusted publisher that has not published within 2 days: do this right before a release.
+  `npm trust list @dref/validator` shows what is set.
+
+**For every version**:
 
 1. **Set the version** in `dref-java/pom.xml`, in the `package.json` and `package-lock.json` of `dref-ts`,
-   `dref-react` and `dref-spec`, and in the install lines of `dref-java/README.md`. The version of the specification
-   is in `dref-spec/SPECIFICATION.md`, `specification.json` and `README.md`. `dev.regl:regl-java` has to be on Maven
-   Central in the version `dref-java/pom.xml` names.
-2. **Push `main`** and wait until its CI run is green: the workflow that publishes runs no tests.
-3. **Maven Central**: push a tag. `.github/workflows/publish.yml` then runs `mvn -Prelease clean deploy`
-   (sources, javadoc, signatures, upload), and the version is public without another question.
+   `dref-react` and `dref-spec`, and in the install lines of `dref-java/README.md`. `node scripts/check-versions.mjs`
+   says which one was forgotten. The version of the specification is in `dref-spec/SPECIFICATION.md`,
+   `specification.json` and `README.md`. `dev.regl:regl-java` has to be on Maven Central in the version
+   `dref-java/pom.xml` names.
+2. **Push `main`**, and wait until its CI run is green.
+3. **Push the tag**, with the version in place of `X.Y.Z`. All three packages are then public without another question.
 
    ```bash
-   git tag v0.3.1 && git push origin v0.3.1
+   git tag vX.Y.Z && git push origin vX.Y.Z
    ```
 
-4. **npm**, `@dref/validator` first:
+   When the run stops halfway, mend the cause and choose "Re-run failed jobs" on it: what is published already is left
+   as it is. A mistake in the code itself needs a next version.
+4. **dref.dev** last: its build takes the specification and the packages from this repository.
 
-   ```bash
-   (cd dref-ts && npm ci && npm publish)
-   ```
-
-   then `@dref/react`, which must ask for the published version and not for the folder next to it:
-
-   ```bash
-   (cd dref-react && npm ci && npm pkg set 'dependencies.@dref/validator=0.3.1' && npm publish; git checkout package.json)
-   ```
-
-5. **dref.dev** last: its build takes the specification and the packages from this repository.
-
-To publish on Maven Central by hand, with a `central` server in `~/.m2/settings.xml` holding the Portal token and a
-GPG key in your keyring:
-
-```bash
-(cd dref-java && mvn -Prelease clean deploy)
-```
+Do not run `npm publish` in `dref-react`: its `package.json` asks for the validator in the folder next to it.
+`scripts/pack-npm.mjs` packs it with the published version instead, and the workflow publishes that file.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to work on DRef and [SECURITY.md](SECURITY.md) to
 report a vulnerability.
