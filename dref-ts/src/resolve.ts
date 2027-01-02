@@ -8,6 +8,7 @@ import {
   isModelReference,
   modelReferenceName
 } from './model.js';
+import { say, wordedError } from './messages.js';
 import { isFieldRef } from './rules.js';
 import { isObject } from './values.js';
 
@@ -114,7 +115,7 @@ export function expandFieldTypes(domain: DomainDocument): FieldTypeExpansion {
 const builtin = (type: string): ResolvedFieldType => ({ type: type as FieldType, list: false, rules: [] });
 
 const unknownFieldType = (name: string): Error =>
-  new Error(`Unknown field type: '${name}' (declare it under defaults.fields or use a builtin type).`);
+  wordedError(say('unresolved.fieldType', { type: name }));
 
 /**
  * Expands a domain document's `defaults.fields` declarations into a lookup of
@@ -139,7 +140,7 @@ export function resolveFieldTypes(domain: DomainDocument): Map<string, ResolvedF
       base = declared[base]?.type;
     }
     throw loops.has(base)
-      ? new Error(`Domain field type cycle detected: ${[...chain, base].join(' -> ')}`)
+      ? wordedError(say('unresolved.cycle', { chain: [...chain, base].join(' -> ') }))
       : unknownFieldType(base);
   }
   return complete;

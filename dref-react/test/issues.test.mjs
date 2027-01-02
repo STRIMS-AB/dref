@@ -17,7 +17,7 @@ test('issues: every error of a domain is shown once, where it is', () => {
   for (const { name, domain } of domains) {
     const { errors } = validateDomain(domain);
     const index = indexIssues(domain);
-    assert.deepEqual(index.all.map(({ field, rule, message }) => ({ field, rule, message })), errors, name);
+    assert.deepEqual(index.all.map(({ field, rule, message, wording }) => ({ field, rule, message, wording })), errors, name);
     assert.equal(shown(index).length, errors.length, name);
     for (const { target, field, rule } of index.all) {
       rules.add(rule);

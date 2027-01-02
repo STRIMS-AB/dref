@@ -7,11 +7,13 @@ import type {
   Formats,
   ModelAuthority,
   ValidationError,
-  ValidationResult
+  ValidationResult,
+  Wording
 } from './types.js';
 import { formatOf, formatSlot, isEpochFormat, readDate, writeDateObject } from './dates.js';
 import { hasValidDisplaySyntax, referencedDisplayProperties } from './display.js';
 import { MAX_OPENED_PROPERTIES, measureEmbedding } from './embedding.js';
+import { kindOf, say, worded, type MessageCode } from './messages.js';
 import { mappingTarget, transformIssue, validateMappingDefinition } from './mapper.js';
 import {
   BUILTIN_FIELD_TYPES,
@@ -29,7 +31,7 @@ import {
 import { expandFieldTypes, expandModels, type ModelExpansion } from './resolve.js';
 import { fieldRefIssue, isFieldRef, isListRule, paramIssue, ruleCannotRun, ruleIssue, withSibling } from './rules.js';
 import { modelShapeErrors, modelUnknownAttributes, shapeErrors, unknownAttributes } from './shape.js';
-import { equalValues, hasText, isObject, readValue, valueKind, trimBlanks } from './values.js';
+import { equalValues, hasText, isObject, readValue, trimBlanks } from './values.js';
 
 export function errorIssue(field: string, code: string, message: string): ValidationError {
   return { field, rule: code, message };
@@ -109,7 +111,7 @@ function throwIfInvalid(result: ValidationResult): void {
 function toResult(errors: DocumentError[], warnings: ValidationError[]): ValidationResult {
   return {
     isValid: errors.length === 0,
-    errors: errors.map(({ field, rule, message }) => ({ field, rule, message })),
+    errors: errors.map(({ field, rule, message, wording }) => ({ field, rule, message, ...(wording && { wording }) })),
     warnings
   };
 }
@@ -141,64 +143,58 @@ function modelErrors(model: DomainModel, formats?: Formats, expansion?: ModelExp
   const properties = model.properties ?? [];
 
   if (!model.name || !MODEL_NAME_REGEX.test(model.name)) {
-    errors.push(
-      errorIssue('name', 'pattern', "Model name must be PascalCase alphanumeric (e.g. 'Customer', 'PaymentIntent').")
-    );
+    errors.push(worded('name', 'pattern', say('pattern.modelName')));
   }
 
   if (model.scope != null && !SCOPE_NAME_REGEX.test(model.scope)) {
-    errors.push(
-      errorIssue('scope', 'pattern', "Model scope must be a lowercase kebab-case scope identifier (e.g. 'catalog', 'orders').")
-    );
+    errors.push(worded('scope', 'pattern', say('pattern.modelScope')));
   }
 
   if (hasText(model.ttl) && !isValidTtl(model.ttl)) {
-    errors.push(
-      errorIssue('ttl', 'pattern', "Model ttl must be a positive integer followed by s, m, h, d, M, or y (e.g. '30d', '24h').")
-    );
+    errors.push(worded('ttl', 'pattern', say('pattern.ttl')));
   }
 
   const min = model.count?.min ?? 0;
   const max = model.count?.max ?? Infinity;
   if (min < 0) {
-    errors.push(errorIssue('count', 'greaterThanOrEqual', 'count.min must be non-negative.'));
+    errors.push(worded('count', 'greaterThanOrEqual', say('greaterThanOrEqual.countMin')));
   }
   if (max < 0) {
-    errors.push(errorIssue('count', 'range', 'count.max must be non-negative.'));
+    errors.push(worded('count', 'range', say('range.countMax')));
   } else if (min > max) {
-    errors.push(errorIssue('count', 'range', `count.min (${min}) cannot exceed count.max (${max}).`));
+    errors.push(worded('count', 'range', say('range.count', { min, max })));
   }
 
   const names = new Set<string>();
   properties.forEach((prop, property) => {
-    const error = (rule: string, message: string): void => {
-      errors.push({ ...errorIssue(prop.name, rule, message), property });
+    const error = (rule: string, wording: Wording): void => {
+      errors.push({ ...worded(prop.name, rule, wording), property });
     };
 
     if (names.has(prop.name)) {
-      error('duplicateProperty', `Duplicate property name in model: ${prop.name}`);
+      error('duplicateProperty', say('duplicateProperty', { name: prop.name }));
     }
     names.add(prop.name);
 
     if (prop.key && isEmbeddedValue(prop.type)) {
-      error('embeddedValueKey', `Property '${prop.name}' holds a value '${prop.type}' and cannot be a key.`);
+      error('embeddedValueKey', say('embeddedValueKey', { name: prop.name, type: prop.type }));
     }
 
     // A key that is not stored leaves records without one, unless nothing of the model is stored
     if (prop.key && effectiveEphemeral(prop, model) && !(model.ephemeral && properties.every((p) => p.ephemeral !== false))) {
-      error('ephemeralKey', `Key '${prop.name}' is ephemeral, but other properties are stored, and what is stored needs its key.`);
+      error('ephemeralKey', say('ephemeralKey', { name: prop.name }));
     }
 
     if (prop.relation) {
       if (!isModelReference(prop.type) && !prop.referenceModelName) {
-        error('invalidRelation', `Property '${prop.name}' declares a relation but its type is not a '#Model' reference.`);
+        error('invalidRelation', say('invalidRelation', { name: prop.name }));
       } else {
         const { as, inverse } = prop.relation;
         if (hasText(as) && !isValidRelationName(as.trim())) {
-          error('invalidRelationName', `Relation name '${as}' is invalid.`);
+          error('invalidRelationName', say('invalidRelationName.as', { name: as }));
         }
         if (hasText(inverse) && !isValidRelationName(inverse.trim())) {
-          error('invalidRelationName', `Inverse relation name '${inverse}' is invalid.`);
+          error('invalidRelationName', say('invalidRelationName.inverse', { name: inverse }));
         }
       }
     }
@@ -210,9 +206,9 @@ function modelErrors(model: DomainModel, formats?: Formats, expansion?: ModelExp
       const wrongParam = own ? paramIssue(rule) : null;
       if (wrongParam) error('param', wrongParam);
       const cannotRun = ruleCannotRun(rule, prop, formats);
-      if (cannotRun) error(cannotRun.rule, cannotRun.message);
+      if (cannotRun) error(cannotRun.rule, cannotRun.wording);
       const wrongRef = isFieldRef(rule.param) ? fieldRefIssue(rule, prop, properties) : null;
-      if (wrongRef && (own || wrongRef.rule !== 'fieldRef')) error(wrongRef.rule, wrongRef.message);
+      if (wrongRef && (own || wrongRef.rule !== 'fieldRef')) error(wrongRef.rule, wrongRef.wording);
     });
   });
 
@@ -223,32 +219,30 @@ function modelErrors(model: DomainModel, formats?: Formats, expansion?: ModelExp
   };
 
   if (!hasValidDisplaySyntax(model.display)) {
-    errors.push(errorIssue('display', 'pattern', `Model display template has unbalanced or empty braces: ${model.display}`));
+    errors.push(worded('display', 'pattern', say('pattern.display', { display: String(model.display) })));
   } else {
     for (const name of referencedDisplayProperties(model.display)) {
       if (leadsNowhere(name)) {
-        errors.push(errorIssue('display', 'unknownDisplayProperty', `Model display references unknown property '${name}'.`));
+        errors.push(worded('display', 'unknownDisplayProperty', say('unknownDisplayProperty', { name })));
       } else if (isEmbeddedValue(followPath(model, name)?.property?.type)) {
-        errors.push(
-          errorIssue('display', 'embeddedValueDisplay', `Model display names '${name}', which holds a value: name a property inside it.`)
-        );
+        errors.push(worded('display', 'embeddedValueDisplay', say('embeddedValueDisplay', { name })));
       }
     }
   }
 
   (model.mapsFrom ?? []).forEach((definition, mapping) => {
-    const error = (rule: string, message: string): void => {
-      errors.push({ ...errorIssue(`mapsFrom.${definition.name}`, rule, message), mapping });
+    const error = (rule: string, wording: Wording): void => {
+      errors.push({ ...worded(`mapsFrom.${definition.name}`, rule, wording), mapping });
     };
     for (const e of validateMappingDefinition(definition).errors) errors.push({ ...e, mapping });
     for (const field of definition.fields ?? []) {
       const target = mappingTarget(field);
       if (hasText(target) && leadsNowhere(target)) {
-        error('unknownMappingTarget', `Mapping '${definition.name}' targets unknown property '${target}' on model '${model.name}'.`);
+        error('unknownMappingTarget', say('unknownMappingTarget', { name: String(definition.name), target, model: model.name }));
       }
       for (const step of (typeof field === 'string' ? undefined : field.transform) ?? []) {
         const issue = transformIssue(step);
-        if (issue) error(issue.rule, issue.message);
+        if (issue) error(issue.rule, issue.wording);
       }
     }
   });
@@ -259,7 +253,7 @@ function modelErrors(model: DomainModel, formats?: Formats, expansion?: ModelExp
     properties.length > 0 &&
     properties.every((p) => propertyIsImmutable(p) || !(BUILTIN_FIELD_TYPES.has(p.type) || isModelReference(p.type) || isEmbeddedValue(p.type)));
   if (classifyModel(model) === 'entity' && !mayBeValue && !properties.some((p) => p.key)) {
-    errors.push(errorIssue('key', 'required', `Entity model '${model.name}' must declare at least one key property.`));
+    errors.push(worded('key', 'required', say('required.key', { model: model.name })));
   }
 
   return errors;
@@ -291,7 +285,7 @@ export function validateDomain(domain: DomainDocument): ValidationResult {
  */
 export function locateErrors(domain: DomainDocument): DocumentError[] {
   if (!isObject(domain)) {
-    return [errorIssue('domain', 'required', 'Domain document must be a non-null object.')];
+    return [worded('domain', 'required', say('required.domain'))];
   }
   const wrongShape = shapeErrors(domain);
   if (wrongShape.length > 0) return wrongShape; // what it means cannot be told
@@ -313,18 +307,14 @@ function domainErrors(domain: DomainDocument): DocumentError[] {
   const errors: DocumentError[] = extensionErrors(domain.extensions, 'extensions');
 
   if (!hasText(domain.name)) {
-    errors.push(errorIssue('name', 'required', 'Domain document must have a name.'));
+    errors.push(worded('name', 'required', say('required.domainName')));
   }
 
   const formats = domain.defaults?.formats ?? {};
   for (const slot of ['date', 'time', 'dateTime'] as const) {
     if (formats[slot] != null && !hasText(formats[slot])) {
       errors.push(
-        errorIssue(
-          `defaults.formats.${slot}`,
-          'pattern',
-          `defaults.formats.${slot} must be a non-empty format string, got '${formats[slot]}'.`
-        )
+        worded(`defaults.formats.${slot}`, 'pattern', say('pattern.format', { slot, got: String(formats[slot]) }))
       );
     }
   }
@@ -334,12 +324,12 @@ function domainErrors(domain: DomainDocument): DocumentError[] {
     const name = declared?.name ?? '';
     if (!SCOPE_NAME_REGEX.test(name)) {
       errors.push({
-        ...errorIssue(`scopes[${name}]`, 'pattern', "Each scope must have a lowercase kebab-case name (e.g. 'catalog', 'orders')."),
+        ...worded(`scopes[${name}]`, 'pattern', say('pattern.scopeName')),
         scope
       });
     }
     if (names.has(name)) {
-      errors.push({ ...errorIssue(`scopes[${name}]`, 'duplicateScope', `Duplicate scope name: ${name}`), scope });
+      errors.push({ ...worded(`scopes[${name}]`, 'duplicateScope', say('duplicateScope', { name })), scope });
     }
     names.add(name);
   });
@@ -350,12 +340,12 @@ function domainErrors(domain: DomainDocument): DocumentError[] {
 function extensionErrors(extensions: Record<string, unknown> | undefined, field: string): ValidationError[] {
   return Object.entries(extensions ?? {}).flatMap(([key, block]) => {
     if (!EXTENSION_KEY_REGEX.test(key)) {
-      return errorIssue(field, 'extensionFormat', `Extension key '${key}' must be '<owner>.<name>' in lowercase letters, digits and hyphens (e.g. 'acme.storage').`);
+      return worded(field, 'extensionFormat', say('extensionFormat.key', { key }));
     }
     if (key.startsWith('dref.')) {
-      return errorIssue(field, 'extensionFormat', `Extension key '${key}' starts with 'dref.', which is reserved for the DRef specification.`);
+      return worded(field, 'extensionFormat', say('extensionFormat.reserved', { key }));
     }
-    return isObject(block) ? [] : errorIssue(field, 'extensionFormat', `Extension '${key}' must be an object, got ${valueKind(block)}.`);
+    return isObject(block) ? [] : worded(field, 'extensionFormat', say('extensionFormat.object', { key, got: kindOf(block) }));
   });
 }
 
@@ -364,28 +354,28 @@ function fieldTypeErrors(domain: DomainDocument, loops: Set<string>): Validation
   const errors: ValidationError[] = [];
   const declared = domain.defaults?.fields ?? {};
   for (const [name, fieldType] of Object.entries(declared)) {
-    const error = (rule: string, message: string): void => {
-      errors.push(errorIssue(`defaults.fields.${name}`, rule, message));
+    const error = (rule: string, wording: Wording): void => {
+      errors.push(worded(`defaults.fields.${name}`, rule, wording));
     };
     if (!FIELD_TYPE_NAME_REGEX.test(name)) {
-      error('pattern', "Domain field type names must be identifiers matching [a-zA-Z][a-zA-Z0-9_]* (no '#' prefix).");
+      error('pattern', say('pattern.fieldTypeName'));
     }
     if (BUILTIN_FIELD_TYPES.has(name)) {
-      error('shadowBuiltin', `Domain field type '${name}' shadows a builtin field type.`);
+      error('shadowBuiltin', say('shadowBuiltin', { name }));
     }
     const base = fieldType?.type;
     if (base == null) {
-      error('required', `Domain field type '${name}' must declare a base 'type'.`);
+      error('required', say('required.baseType', { name }));
     } else if (loops.has(name)) {
-      error('fieldTypeCycle', `Domain field type '${name}' builds on '${base}', which leads back to '${name}'.`);
+      error('fieldTypeCycle', say('fieldTypeCycle', { name, base }));
     } else if (!BUILTIN_FIELD_TYPES.has(base) && !Object.hasOwn(declared, base)) {
-      error('unknownFieldType', `Domain field type '${name}' references unknown field type '${base}'.`);
+      error('unknownFieldType', say('unknownFieldType.base', { name, base }));
     }
     for (const rule of getRules(fieldType)) {
       const wrongParam = paramIssue(rule);
       if (wrongParam) error('param', wrongParam);
       // Whether the sibling is there is up to each property of this type
-      if (rule.param === '$') error('fieldRef', `Rule '${rule.type}' of field type '${name}' has an empty field reference.`);
+      if (rule.param === '$') error('fieldRef', say('fieldRef.fieldType', { rule: rule.type, name }));
     }
   }
   return errors;
@@ -401,17 +391,17 @@ function linkErrors(domain: DomainDocument, { models, byName }: ModelExpansion):
 
   models.forEach((expanded, model) => {
     const label = expanded.name ?? '(unnamed)';
-    const onModel = (rule: string, message: string): void => {
-      errors.push({ ...errorIssue(label, rule, message), model });
+    const onModel = (rule: string, wording: Wording): void => {
+      errors.push({ ...worded(label, rule, wording), model });
     };
 
     if (names.has(expanded.name)) {
-      onModel('duplicateModel', `Duplicate model name within domain: ${label}`);
+      onModel('duplicateModel', say('duplicateModel', { name: label }));
     }
     names.add(expanded.name);
 
     if (expanded.scope != null && !scopes.has(expanded.scope)) {
-      onModel('unknownScope', `Model '${label}' references unknown scope '${expanded.scope}'.`);
+      onModel('unknownScope', say('unknownScope', { model: label, scope: expanded.scope }));
     }
 
     for (const e of extensionErrors(expanded.extensions, label)) errors.push({ ...e, model });
@@ -419,61 +409,58 @@ function linkErrors(domain: DomainDocument, { models, byName }: ModelExpansion):
     // Who writes a value and whether it is stored is said where it is held, never inside
     const isHeldValue = held.has(expanded.name) && classifyModel(expanded) === 'value';
     if (isHeldValue && expanded.authority != null) {
-      onModel('embeddedValueAuthority', `Value model '${label}' declares an authority: the property that holds the value says who writes it.`);
+      onModel('embeddedValueAuthority', say('embeddedValueAuthority.model', { name: label }));
     }
     if (isHeldValue && expanded.ephemeral != null) {
-      onModel('embeddedValueEphemeral', `Value model '${label}' declares 'ephemeral': the property that holds the value says whether it is stored.`);
+      onModel('embeddedValueEphemeral', say('embeddedValueEphemeral.model', { name: label }));
     }
 
     const size = embedding.sizeOf(expanded);
     if (size > MAX_OPENED_PROPERTIES && expanded.properties.some((p) => p.embeddedModel)) {
-      onModel(
-        'embeddedValueTooLarge',
-        `Model '${label}' has more than ${MAX_OPENED_PROPERTIES} properties when the values it holds are opened out.`
-      );
+      onModel('embeddedValueTooLarge', say('embeddedValueTooLarge', { name: label, max: MAX_OPENED_PROPERTIES }));
     }
 
     // The type as the document writes it: a reference that is expanded has the type of its key
     const written = domain.models?.[model]?.properties ?? [];
     expanded.properties.forEach((prop, property) => {
       const path = `${label}.${prop.name}`;
-      const onProperty = (rule: string, message: string): void => {
-        errors.push({ ...errorIssue(path, rule, message), model, property });
+      const onProperty = (rule: string, wording: Wording): void => {
+        errors.push({ ...worded(path, rule, wording), model, property });
       };
       const type = written[property]?.type;
 
       if (isModelReference(type)) {
         const target = modelReferenceName(type);
         if (!MODEL_NAME_REGEX.test(target)) {
-          onProperty('modelReference', `Property '${path}' has an invalid model reference '${type}' (expected '#ModelName' with an upper-case model name).`);
+          onProperty('modelReference', say('modelReference', { name: path, type }));
         } else if (!byName.has(target)) {
-          onProperty('unknownModelReference', `Property '${path}' references unknown model '#${target}' (declare the model in this domain).`);
+          onProperty('unknownModelReference', say('unknownModelReference', { name: path, model: target }));
         }
       } else if (isEmbeddedValue(type)) {
         const target = embeddedValueName(type);
         const value = byName.get(target);
         if (!MODEL_NAME_REGEX.test(target)) {
-          onProperty('embeddedValue', `Property '${path}' has an invalid embedded value '${type}' (expected '@ModelName' with an upper-case model name).`);
+          onProperty('embeddedValue', say('embeddedValue', { name: path, type }));
         } else if (!value) {
-          onProperty('unknownEmbeddedValue', `Property '${path}' holds unknown value model '@${target}' (declare the model in this domain).`);
+          onProperty('unknownEmbeddedValue', say('unknownEmbeddedValue.model', { name: path, model: target }));
         } else {
           const kind = classifyModel(value);
           if (kind !== 'value') {
-            onProperty('embeddedValueNotValue', `Property '${path}' holds '@${target}', which is ${kind === 'entity' || kind === 'event' ? 'an' : 'a'} ${kind}: a value model has only immutable properties, and no key.`);
+            onProperty('embeddedValueNotValue', say('embeddedValueNotValue', { name: path, model: target, kind: say(`modelKind.${kind}`) }));
           }
           if (embedding.onLoop(expanded.name, target)) {
-            onProperty('embeddedValueCycle', `Property '${path}' holds '@${target}', which leads back to '${label}': a value cannot hold itself.`);
+            onProperty('embeddedValueCycle', say('embeddedValueCycle', { name: path, model: target, holder: label }));
           }
         }
       } else if (!BUILTIN_FIELD_TYPES.has(type) && !Object.hasOwn(domain.defaults?.fields ?? {}, type)) {
-        onProperty('unknownFieldType', `Property '${path}' references unknown field type '${type}' (declare it under defaults.fields or use a builtin type).`);
+        onProperty('unknownFieldType', say('unknownFieldType.property', { name: path, type: String(type) }));
       }
 
       if (isHeldValue && prop.authority != null) {
-        onProperty('embeddedValueAuthority', `Property '${path}' of a value declares an authority: the property that holds the value says who writes it.`);
+        onProperty('embeddedValueAuthority', say('embeddedValueAuthority.property', { name: path }));
       }
       if (isHeldValue && prop.ephemeral != null) {
-        onProperty('embeddedValueEphemeral', `Property '${path}' of a value declares 'ephemeral': the property that holds the value says whether it is stored.`);
+        onProperty('embeddedValueEphemeral', say('embeddedValueEphemeral.property', { name: path }));
       }
       for (const e of extensionErrors(prop.extensions, path)) errors.push({ ...e, model, property });
     });
@@ -484,12 +471,12 @@ function linkErrors(domain: DomainDocument, { models, byName }: ModelExpansion):
 /** The errors of relations across models: the target's key, and names that are taken, whatever their case. */
 function relationErrors({ models, byName }: ModelExpansion): DocumentError[] {
   const errors: DocumentError[] = [];
-  const claimed = new Map<string, Map<string, string>>();
+  const claimed = new Map<string, Map<string, Wording>>();
   for (const [name, model] of byName) {
-    const taken = new Map<string, string>();
+    const taken = new Map<string, Wording>();
     for (const prop of model.properties) {
       const lower = String(prop.name).toLowerCase();
-      if (!taken.has(lower)) taken.set(lower, `property '${prop.name}'`);
+      if (!taken.has(lower)) taken.set(lower, say('taken.property', { name: prop.name }));
     }
     claimed.set(name, taken);
   }
@@ -499,27 +486,27 @@ function relationErrors({ models, byName }: ModelExpansion): DocumentError[] {
       const target = prop.relation && prop.referenceModelName ? byName.get(prop.referenceModelName) : undefined;
       if (!prop.relation || !target) return;
       const path = `${owner.name}.${prop.name}`;
-      const error = (rule: string, message: string): void => {
-        errors.push({ ...errorIssue(path, rule, message), model, property });
+      const error = (rule: string, wording: Wording): void => {
+        errors.push({ ...worded(path, rule, wording), model, property });
       };
       const asName = prop.relation.as?.trim();
       const invName = prop.relation.inverse?.trim();
       const keyCount = target.properties.filter((p) => p.key).length;
       if ((asName || invName) && keyCount !== 1) {
-        error('relationTargetKey', `Relation target model '${target.name}' must declare exactly one key property (found ${keyCount}).`);
+        error('relationTargetKey', say('relationTargetKey', { model: target.name, count: keyCount }));
       }
-      const claim = (name: string | undefined, on: DomainModel, what: string, claimedBy: string): void => {
+      const claim = (name: string | undefined, on: DomainModel, which: 'as' | 'inverse', claimedBy: Wording): void => {
         if (!isValidRelationName(name)) return;
         const taken = claimed.get(on.name)!;
         const lower = name.toLowerCase();
         if (taken.has(lower)) {
-          error('relationNameCollision', `${what} '${name}' on '${on.name}' collides with ${taken.get(lower)}.`);
+          error('relationNameCollision', say(`relationNameCollision.${which}`, { name, model: on.name, taken: taken.get(lower)! }));
         } else {
           taken.set(lower, claimedBy);
         }
       };
-      claim(asName, owner, 'Relation name', `relation '${path}.as'`);
-      claim(invName, target, 'Inverse relation name', `inverse relation from '${path}'`);
+      claim(asName, owner, 'as', say('taken.relation', { name: `${path}.as` }));
+      claim(invName, target, 'inverse', say('taken.inverse', { name: path }));
     });
   });
   return errors;
@@ -542,8 +529,8 @@ function finish({ errors, warnings }: Findings, onInvalid?: (result: ValidationR
 }
 
 /** Records what a rule says against a value, when it says something, at the severity of the rule. */
-function applyRule(rule: DrefRule, message: string | null, field: string, { errors, warnings }: Findings): void {
-  if (message !== null) (rule.severity === 'warn' ? warnings : errors).push(errorIssue(field, rule.type, message));
+function applyRule(rule: DrefRule, wording: Wording | null, field: string, { errors, warnings }: Findings): void {
+  if (wording !== null) (rule.severity === 'warn' ? warnings : errors).push(worded(field, rule.type, wording));
 }
 
 /**
@@ -574,7 +561,7 @@ function checkRecord(
   mayBeUnset?: (property: DrefProperty) => boolean
 ): void {
   if (!isObject(data)) {
-    found.errors.push(errorIssue(model.name, 'required', 'Instance data must be a non-null object.'));
+    found.errors.push(worded(model.name, 'required', say('required.record')));
     return;
   }
   checkProperties(data, model, '', formats, found, mayBeUnset);
@@ -615,10 +602,10 @@ function checkProperty(
 ): void {
   if (isUnset(value, property)) {
     if (property.required) {
-      found.errors.push(errorIssue(field, 'required', `Field '${field}' is required.`));
+      found.errors.push(worded(field, 'required', say('required.field', { field })));
     } else if (value !== '') {
       for (const rule of rules) {
-        if (rule.type === 'notNull') applyRule(rule, `Field '${field}' must not be null.`, field, found);
+        if (rule.type === 'notNull') applyRule(rule, say('notNull', { field }), field, found);
       }
     }
     return;
@@ -628,7 +615,7 @@ function checkProperty(
     return;
   }
   if (!Array.isArray(value)) {
-    found.errors.push(errorIssue(field, 'type', `Field '${field}' must be an array.`));
+    found.errors.push(worded(field, 'type', say('type.list', { field })));
     return;
   }
   for (const rule of rules) {
@@ -648,11 +635,9 @@ function checkValue(
 ): void {
   if (isEmbeddedValue(property.type)) {
     if (!isObject(value)) {
-      found.errors.push(errorIssue(field, 'type', `Expected an embedded '${property.type}' object, got ${valueKind(value)}.`));
+      found.errors.push(worded(field, 'type', say('type.embeddedValue', { type: property.type, got: kindOf(value) })));
     } else if (!property.embeddedModel) {
-      found.errors.push(
-        errorIssue(field, 'unknownEmbeddedValue', `The value model '${property.type}' is not known here, so the value cannot be checked.`)
-      );
+      found.errors.push(worded(field, 'unknownEmbeddedValue', say('unknownEmbeddedValue.record', { type: property.type })));
     } else {
       checkProperties(value, property.embeddedModel, `${field}.`, formats, found);
     }
@@ -660,7 +645,7 @@ function checkValue(
   }
   const mismatch = typeIssue(value, property.type, formats);
   if (mismatch) {
-    found.errors.push(errorIssue(field, mismatch.rule, mismatch.message));
+    found.errors.push(worded(field, mismatch.rule, mismatch.wording));
     return;
   }
   const written = value instanceof Date ? writeDateObject(value, property.type, formats) : value;
@@ -676,35 +661,34 @@ function checkValue(
  * and anything else is a `format` error. Another type
  * than a builtin, on a model that is not resolved, tells nothing about its values.
  */
-function typeIssue(value: any, type: string, formats?: Formats): { rule: 'type' | 'format'; message: string } | null {
-  const expected = (what: string) => ({ rule: 'type' as const, message: `Expected ${what}, got ${valueKind(value)}.` });
+function typeIssue(value: any, type: string, formats?: Formats): { rule: 'type' | 'format'; wording: Wording } | null {
+  const expected = (code: MessageCode) => ({ rule: 'type' as const, wording: say(code, { got: kindOf(value) }) });
   const slot = formatSlot(type);
   if (slot) {
     if (value instanceof Date && !Number.isNaN(value.getTime())) return null;
     const format = formatOf(slot, formats);
     if (value === null || value instanceof Date || !isEpochFormat(format)) {
-      if (typeof value !== 'string') return expected('a date/time value');
+      if (typeof value !== 'string') return expected('type.date');
       // `readDate` lets blanks around a date pass; a value of a record is exactly its format
       if (value === trimBlanks(value) && readDate(value, format) !== null) return null;
-      return { rule: 'format', message: `Value '${value}' does not match date format '${format}'.` };
+      return { rule: 'format', wording: say('format.date', { value, format }) };
     }
     if (Number.isInteger(value)) return null;
-    const unit = format === 'epochMillis' ? 'milliseconds' : 'seconds';
-    const got = typeof value === 'number' ? value : valueKind(value);
-    return { rule: 'format', message: `Expected an ${format} value (a whole Number of ${unit} since the Unix epoch), got ${got}.` };
+    const got = typeof value === 'number' ? value : kindOf(value);
+    return { rule: 'format', wording: say(format === 'epochMillis' ? 'format.epochMillis' : 'format.epoch', { got }) };
   }
   switch (type) {
     case 'String':
-      return typeof value === 'string' ? null : expected('a String');
+      return typeof value === 'string' ? null : expected('type.string');
     case 'Number':
-      return Number.isFinite(value) ? null : expected('a Number');
+      return Number.isFinite(value) ? null : expected('type.number');
     case 'Integer':
       // A whole number, not a class: the value is a number with no fractional
       // part, which is what regl's INTEGER target type checks.
-      if (!Number.isFinite(value)) return expected('an Integer');
-      return Number.isInteger(value) ? null : { rule: 'type', message: 'Expected a whole number, got a fractional one.' };
+      if (!Number.isFinite(value)) return expected('type.integer');
+      return Number.isInteger(value) ? null : { rule: 'type', wording: say('type.whole') };
     case 'Boolean':
-      return typeof value === 'boolean' ? null : expected('a Boolean');
+      return typeof value === 'boolean' ? null : expected('type.boolean');
     default:
       return null;
   }
@@ -742,11 +726,11 @@ export function validateWrite(
     const changed = previous ? !equalValues(readValue(previous, name) ?? null, value ?? null) : value !== undefined;
     if (!changed) continue;
     if (isUnowned(property)) {
-      const message = `Property '${name}' is ${effectiveAuthority(property, model)}-authored and cannot be written by '${writer}'.`;
-      found.errors.push(errorIssue(name, 'authority', message));
+      const wording = say('authority', { name, authority: String(effectiveAuthority(property, model)), writer: String(writer) });
+      found.errors.push(worded(name, 'authority', wording));
     }
     if (previous && propertyIsImmutable(property)) {
-      found.errors.push(errorIssue(name, 'immutable', `Property '${name}' is immutable and cannot be modified.`));
+      found.errors.push(worded(name, 'immutable', say('immutable', { name })));
     }
   }
   return finish(found, onInvalid);

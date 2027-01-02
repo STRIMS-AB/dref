@@ -256,10 +256,22 @@ export interface DomainDocument {
   extensions?: DrefExtensions;
 }
 
+/** A value of a message: a word of the document, a part that is a message itself, or a list of them. */
+export type MessageValue = string | number | Wording | readonly MessageValue[];
+
+/** What a message says, whatever the language: its code in `MESSAGES`, and its values. */
+export interface Wording {
+  code: string;
+  values?: Record<string, MessageValue>;
+}
+
 export interface ValidationError {
   field: string;
   rule: string;
+  /** In English. */
   message: string;
+  /** What the message says, for `messageText` to say it in another language. An error that is not DRef's has none. */
+  wording?: Wording;
 }
 
 /**

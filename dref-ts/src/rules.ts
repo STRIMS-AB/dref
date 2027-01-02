@@ -1,9 +1,10 @@
 import { catalogRule, type RuleTarget } from './catalog.js';
 import { formatSlot, isEpochType, isIsoDate, isIsoDateTime, isIsoTime, matchesFormat, readInstant } from './dates.js';
 import { isEmbeddedValue } from './model.js';
-import type { DrefProperty, DrefRule, Formats } from './types.js';
+import { givenOf, say, type MessageCode } from './messages.js';
+import type { DrefProperty, DrefRule, Formats, MessageValue, Wording } from './types.js';
 import { isHttpUrl } from './url.js';
-import { canonicalText, givenParam, isObject, plainDigits, readValue, trimSpaces } from './values.js';
+import { canonicalText, isObject, plainDigits, readValue, trimSpaces } from './values.js';
 
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 const UUID_REGEX = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -28,53 +29,53 @@ export function isListRule(type: string): boolean {
 // A rule in a document (specification §4.7) ----------------------------------------------------
 
 /** Why the parameter of a rule is not one it takes, or null when it is. A rule regl does not have takes any. */
-export function paramIssue({ type, param }: DrefRule): string | null {
+export function paramIssue({ type, param }: DrefRule): Wording | null {
   const rule = catalogRule(type);
   if (!rule) return null;
-  const got = givenParam(param);
+  const got = givenOf(param);
   switch (rule.parameterType) {
     case undefined:
-      return param === undefined || param === null ? null : `Rule '${type}' does not accept a parameter.`;
+      return param === undefined || param === null ? null : say('param.none', { rule: type });
     case 'STRING':
       return typeof param === 'string' && param !== ''
         ? null
-        : `Rule '${type}' requires a non-empty string parameter, got ${got}.`;
+        : say('param.text', { rule: type, got });
     case 'NUMBER':
       if (isFieldRef(param)) return null;
       if (COUNTING_RULES.has(type)) {
-        return Number.isInteger(param) ? null : `Rule '${type}' requires an integer parameter, got ${got}.`;
+        return Number.isInteger(param) ? null : say('param.integer', { rule: type, got });
       }
-      return Number.isFinite(param) ? null : `Rule '${type}' requires a number parameter, got ${got}.`;
+      return Number.isFinite(param) ? null : say('param.number', { rule: type, got });
     case 'LIST':
       return Array.isArray(param) && param.length > 0 && param.every((v) => typeof v === 'string')
         ? null
-        : `Rule '${type}' requires a non-empty array of string values, got ${got}.`;
+        : say('param.list', { rule: type, got });
     case 'OBJECT': {
-      if (!isObject(param)) return `Rule '${type}' requires an object parameter { min?, max? }, got ${got}.`;
+      if (!isObject(param)) return say('param.range', { rule: type, got });
       for (const bound of ['min', 'max']) {
         if (bound in param && !(Number.isInteger(param[bound]) && param[bound] >= 0)) {
-          return `Rule '${type}' requires a whole number from 0 up as its '${bound}'.`;
+          return say('param.bound', { rule: type, bound });
         }
       }
-      return param.min > param.max ? `Rule '${type}' has a 'min' (${param.min}) above its 'max' (${param.max}).` : null;
+      return param.min > param.max ? say('param.minAboveMax', { rule: type, min: param.min, max: param.max }) : null;
     }
   }
 }
 
 /** The regular expression of a `pattern`, or what is wrong with it. */
-function readPattern(pattern: string): RegExp | string {
-  if (pattern.length > MAX_PATTERN_LENGTH) return `Regex pattern is longer than ${MAX_PATTERN_LENGTH} characters.`;
+function readPattern(pattern: string): RegExp | Wording {
+  if (pattern.length > MAX_PATTERN_LENGTH) return say('rulePattern.length', { max: MAX_PATTERN_LENGTH });
   try {
     return new RegExp(pattern);
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    return say('rulePattern.syntax', { reason: e instanceof Error ? e.message : String(e) });
   }
 }
 
 /** What each `pattern` rule was read as, so that a rule is read once and not for each value. */
-const readPatterns = new WeakMap<DrefRule, { param: string; pattern: RegExp | string }>();
+const readPatterns = new WeakMap<DrefRule, { param: string; pattern: RegExp | Wording }>();
 
-function patternOf(rule: DrefRule): RegExp | string {
+function patternOf(rule: DrefRule): RegExp | Wording {
   const known = readPatterns.get(rule);
   if (known && known.param === rule.param) return known.pattern;
   const pattern = readPattern(rule.param);
@@ -112,19 +113,19 @@ export function ruleCannotRun(
   rule: DrefRule,
   property: DrefProperty,
   formats?: Formats
-): { rule: string; message: string } | null {
+): { rule: string; wording: Wording } | null {
   const code = String(rule.type);
   if (code === 'immutable') return null;
   const target = catalogRule(code)?.targetType;
   if (!target) {
-    return { rule: 'unknownRule', message: `Unknown rule '${code}': regl's catalog has no such rule.` };
+    return { rule: 'unknownRule', wording: say('unknownRule', { rule: code }) };
   }
   if (isEmbeddedValue(property.type)) {
     return code === 'notNull' || (target === 'LIST' && property.list)
       ? null
       : {
           rule: 'ruleType',
-          message: `Property '${property.name}' holds a value '${property.type}' and takes no rule '${code}': put it on a property of the value model.`
+          wording: say('ruleType.embeddedValue', { name: property.name, type: property.type, rule: code })
         };
   }
   const declared = valueTarget(property.type, formats);
@@ -136,11 +137,11 @@ export function ruleCannotRun(
         target === declared ||
         (target === 'NUMBER' && declared === 'INTEGER');
   if (!fits) {
-    return { rule: 'ruleType', message: `Field declares type ${declared} but rule '${code}' targets ${target}.` };
+    return { rule: 'ruleType', wording: say('ruleType.target', { type: String(declared), rule: code, target }) };
   }
   if (code === 'pattern' && paramIssue(rule) === null && !isFieldRef(rule.param)) {
     const pattern = patternOf(rule);
-    if (typeof pattern === 'string') return { rule: 'rulePattern', message: pattern };
+    if (!(pattern instanceof RegExp)) return { rule: 'rulePattern', wording: pattern };
   }
   return null;
 }
@@ -160,22 +161,22 @@ export function fieldRefIssue(
   rule: DrefRule,
   property: DrefProperty,
   properties: DrefProperty[]
-): { rule: string; message: string } | null {
+): { rule: string; wording: Wording } | null {
   const name = String(rule.param).slice(1);
   if (name === '') {
-    return { rule: 'fieldRef', message: `Rule '${rule.type}' on '${property.name}' has an empty field reference.` };
+    return { rule: 'fieldRef', wording: say('fieldRef.property', { rule: rule.type, name: property.name }) };
   }
   if (name === property.name) {
     return {
       rule: 'selfFieldRef',
-      message: `Rule '${rule.type}' on '${property.name}' must not reference the property itself.`
+      wording: say('selfFieldRef', { rule: rule.type, name: property.name })
     };
   }
   const sibling = properties.find((p) => p?.name === name);
   if (!sibling) {
     return {
       rule: 'unknownFieldRef',
-      message: `Rule '${rule.type}' on '${property.name}' references unknown property '${name}'.`
+      wording: say('unknownFieldRef', { rule: rule.type, name: property.name, sibling: name })
     };
   }
   const takes = catalogRule(rule.type)?.parameterType;
@@ -183,10 +184,10 @@ export function fieldRefIssue(
   const expected = takes === 'NUMBER' ? 'Number' : 'String';
   const known = isEmbeddedValue(sibling.type) || valueTarget(sibling.type) !== undefined;
   if (!sibling.list && (!known || sibling.type === expected)) return null;
-  const held = sibling.list ? 'is a list' : `is of type ${sibling.type}`;
+  const values = { rule: rule.type, expected, sibling: name };
   return {
     rule: 'fieldRefType',
-    message: `Rule '${rule.type}' expects a ${expected} parameter, but property '${name}' ${held}.`
+    wording: sibling.list ? say('fieldRefType.list', values) : say('fieldRefType.type', { ...values, type: sibling.type })
   };
 }
 
@@ -201,7 +202,7 @@ export function withSibling(rule: DrefRule, properties: DrefProperty[], record: 
   const fits =
     catalogRule(rule.type)?.parameterType === 'NUMBER'
       ? typeof param === 'number' && paramIssue({ ...rule, param }) === null
-      : typeof param === 'string' && param !== '' && (rule.type !== 'pattern' || typeof readPattern(param) !== 'string');
+      : typeof param === 'string' && param !== '' && (rule.type !== 'pattern' || readPattern(param) instanceof RegExp);
   return fits ? { ...rule, param } : null;
 }
 
@@ -220,112 +221,110 @@ const compareInstants = (a: string, b: string): number => (readInstant(a) ?? NaN
  * value says nothing, nor does one whose parameter is wrong: that is an error of the document.
  * A rule that names a sibling goes through {@link withSibling} first.
  */
-export function ruleIssue(rule: DrefRule, value: any): string | null {
+export function ruleIssue(rule: DrefRule, value: any): Wording | null {
   if (paramIssue(rule) !== null) return null;
   const { type, param } = rule;
-  const unless = (accepted: boolean, message: string): string | null => (accepted ? null : message);
+  const unless = (accepted: boolean, code: MessageCode, values?: Record<string, MessageValue>): Wording | null =>
+    accepted ? null : say(code, values);
 
   if (Array.isArray(value)) {
     switch (type) {
       case 'range':
-        if (value.length < param.min) return `List must have at least ${param.min} items, found ${value.length}.`;
-        return unless(!(value.length > param.max), `List cannot exceed ${param.max} items, found ${value.length}.`);
+        if (value.length < param.min) return say('range.min', { min: param.min, count: value.length });
+        return unless(!(value.length > param.max), 'range.max', { max: param.max, count: value.length });
       case 'unique':
-        return unless(new Set(value.map(canonicalText)).size === value.length, 'All elements in the list must be unique.');
+        return unless(new Set(value.map(canonicalText)).size === value.length, type);
     }
   }
 
   if (typeof value === 'string') {
     switch (type) {
       case 'minLength':
-        return unless(value.length >= param, `Minimum length is ${param}, but got ${value.length}.`);
+        return unless(value.length >= param, type, { param, length: value.length });
       case 'maxLength':
-        return unless(value.length <= param, `Maximum length is ${param}, but got ${value.length}.`);
+        return unless(value.length <= param, type, { param, length: value.length });
       case 'length':
-        return unless(value.length === param, `Exact length must be ${param}, but got ${value.length}.`);
+        return unless(value.length === param, type, { param, length: value.length });
       case 'pattern': {
         const pattern = patternOf(rule);
-        return unless(typeof pattern === 'string' || pattern.test(value), `Value does not match required regex pattern: ${param}`);
+        return unless(!(pattern instanceof RegExp) || pattern.test(value), 'pattern.value', { param });
       }
       case 'contains':
-        return unless(value.includes(param), `Value must contain '${param}'.`);
+        return unless(value.includes(param), type, { param });
       case 'startsWith':
-        return unless(value.startsWith(param), `Value must start with '${param}'.`);
+        return unless(value.startsWith(param), type, { param });
       case 'endsWith':
-        return unless(value.endsWith(param), `Value must end with '${param}'.`);
+        return unless(value.endsWith(param), type, { param });
       case 'email':
-        return unless(EMAIL_REGEX.test(value), 'Value is not a valid email address.');
+        return unless(EMAIL_REGEX.test(value), type);
       case 'url':
-        return unless(isHttpUrl(value), 'Value must be a valid HTTP or HTTPS URL.');
+        return unless(isHttpUrl(value), type);
       case 'uuid':
-        return unless(UUID_REGEX.test(value), 'Value is not a valid UUID format.');
+        return unless(UUID_REGEX.test(value), type);
       case 'languageCode':
-        return unless(LANG_TAG_REGEX.test(value), "Value is not a well-formed BCP-47 language tag (e.g. 'en', 'pt-BR').");
+        return unless(LANG_TAG_REGEX.test(value), type);
       case 'lowercase':
-        return unless(value === value.toLowerCase(), 'Value must be all lowercase.');
+        return unless(value === value.toLowerCase(), type);
       case 'uppercase':
-        return unless(value === value.toUpperCase(), 'Value must be all uppercase.');
+        return unless(value === value.toUpperCase(), type);
       case 'trimmed':
-        return unless(value === trimSpaces(value), 'Value must not have leading or trailing whitespace.');
+        return unless(value === trimSpaces(value), type);
       case 'notEmpty':
-        return unless(trimSpaces(value) !== '', 'Value cannot be blank or empty.');
+        return unless(trimSpaces(value) !== '', type);
       case 'enum':
-        return unless(param.includes(value), `Value '${value}' is not in allowed values: [${param.join(', ')}].`);
+        return unless(param.includes(value), type, { value, allowed: param });
       case 'dateFormat':
-        return unless(matchesFormat(value, param), `Value does not match required date format: ${param}`);
+        return unless(matchesFormat(value, param), type, { param });
       case 'isoDate':
-        return unless(isIsoDate(value), 'Value must be a valid ISO-8601 date (YYYY-MM-DD).');
+        return unless(isIsoDate(value), type);
       case 'isoDateTime':
-        return unless(isIsoDateTime(value), 'Value must be a valid ISO-8601 date-time timestamp.');
+        return unless(isIsoDateTime(value), type);
       case 'isoTime':
-        return unless(isIsoTime(value), 'Value must be a valid ISO-8601 time (HH:mm:ss).');
+        return unless(isIsoTime(value), type);
       case 'after':
-        return unless(compareInstants(value, param) > 0, `Value '${value}' must be chronologically after '${param}'.`);
+        return unless(compareInstants(value, param) > 0, type, { value, param });
       case 'before':
-        return unless(compareInstants(value, param) < 0, `Value '${value}' must be chronologically before '${param}'.`);
+        return unless(compareInstants(value, param) < 0, type, { value, param });
     }
   }
 
   if (typeof value === 'number') {
     switch (type) {
       case 'greaterThan':
-        return unless(value > param, `Value must be strictly greater than ${param}.`);
+        return unless(value > param, type, { param });
       case 'greaterThanOrEqual':
-        return unless(value >= param, `Value must be greater than or equal to ${param}.`);
+        return unless(value >= param, 'greaterThanOrEqual.value', { param });
       case 'lessThan':
-        return unless(value < param, `Value must be strictly less than ${param}.`);
+        return unless(value < param, type, { param });
       case 'lessThanOrEqual':
-        return unless(value <= param, `Value must be less than or equal to ${param}.`);
+        return unless(value <= param, type, { param });
       case 'positive':
-        return unless(value > 0, 'Value must be positive (> 0).');
+        return unless(value > 0, type);
       case 'negative':
-        return unless(value < 0, 'Value must be negative (< 0).');
+        return unless(value < 0, type);
       case 'positiveInteger':
-        return unless(Number.isInteger(value) && value > 0, 'Value must be an integer greater than zero.');
+        return unless(Number.isInteger(value) && value > 0, type);
       case 'negativeInteger':
-        return unless(Number.isInteger(value) && value < 0, 'Value must be an integer less than zero.');
+        return unless(Number.isInteger(value) && value < 0, type);
       case 'multipleOf': {
         // Rounding can leave the remainder just under the step instead of near 0, as for 0.3 and 0.1
         const rest = Math.abs(value % param);
-        return unless(!(param > 0) || Math.min(rest, param - rest) <= 0.000001, `Value must be a multiple of ${param}.`);
+        return unless(!(param > 0) || Math.min(rest, param - rest) <= 0.000001, type, { param });
       }
       case 'precision': {
         const decimals = (plainDigits(value).split('.')[1] ?? '').length;
-        return unless(decimals <= param, `Value has ${decimals} decimal places, maximum allowed is ${param}.`);
+        return unless(decimals <= param, type, { decimals, param });
       }
       case 'epoch':
-        return unless(isTimestamp(value, LAST_EPOCH), 'Value must be a valid whole-number Unix timestamp in seconds.');
+        return unless(isTimestamp(value, LAST_EPOCH), type);
       case 'epochMillis':
-        return unless(
-          isTimestamp(value, LAST_EPOCH * 1000),
-          'Value must be a valid whole-number Unix timestamp in milliseconds.'
-        );
+        return unless(isTimestamp(value, LAST_EPOCH * 1000), type);
     }
   }
 
   if (typeof value === 'boolean') {
-    if (type === 'isTrue') return unless(value, 'Field must be true.');
-    if (type === 'isFalse') return unless(!value, 'Field must be false.');
+    if (type === 'isTrue') return unless(value, type);
+    if (type === 'isFalse') return unless(!value, type);
   }
   return null;
 }

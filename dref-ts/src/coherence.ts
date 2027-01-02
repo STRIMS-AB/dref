@@ -1,6 +1,7 @@
-import type { DomainDocument, DrefFieldType, DrefRule } from './types.js';
+import type { DomainDocument, DrefFieldType, DrefRule, MessageValue, Wording } from './types.js';
 import type { DomainDraft } from './composer.js';
 import { setFieldType, updateProperty } from './composer.js';
+import { messageText, say } from './messages.js';
 import { BUILTIN_FIELD_TYPES, embeddedValueName, getRules, isEmbeddedValue, isModelReference, modelReferenceName } from './model.js';
 import { resolveFieldTypes, resolveModels } from './resolve.js';
 import { canonicalText } from './values.js';
@@ -37,7 +38,10 @@ export interface CoherenceHint {
   model: string;
   property: string;
   rule: 'sameNameType' | 'sameNameRules' | 'repeatedRules' | 'namedFieldType';
+  /** In English. */
   message: string;
+  /** What the message says, for `messageText` to say it in another language. */
+  wording: Wording;
   /** The properties it is compared with. */
   others: PropertyRef[];
   /** What would make them one definition, when the types agree. */
@@ -68,10 +72,14 @@ function canonical(rules: DrefRule[]): string {
 const article = (word: string): string => (/^[aeiou]/i.test(word) ? 'an' : 'a');
 const quoted = (ref: PropertyRef): string => `${ref.model}.${ref.property}`;
 
-function listed(items: string[], most = 3): string {
+/** The first items, and how many more there are. */
+function listed(items: string[], most = 3): MessageValue {
   const shown = items.slice(0, most);
-  return items.length > most ? `${shown.join(', ')} and ${items.length - most} more` : shown.join(', ');
+  return items.length > most ? say('listed.more', { items: shown, n: items.length - most }) : shown;
 }
+
+const hintOf = (x: PropertyRef, rule: CoherenceHint['rule'], wording: Wording): Pick<CoherenceHint, 'model' | 'property' | 'rule' | 'message' | 'wording'> =>
+  ({ model: x.model, property: x.property, rule, message: messageText(wording), wording });
 
 /**
  * Where the domain's models disagree: the same property name with another type, a
@@ -103,10 +111,12 @@ export function coherenceHints(domain: DomainDocument): CoherenceHint[] {
   });
 
   const shape = (s: Seen) => `${s.type}${s.list ? ' list' : ''}`;
-  const describe = (s: Seen): string => {
-    if (isModelReference(s.declared)) return `reference to ${modelReferenceName(s.declared)}`;
-    if (isEmbeddedValue(s.declared)) return `embedded value ${embeddedValueName(s.declared)}`;
-    return BUILTIN_FIELD_TYPES.has(s.declared) ? shape(s) : `${s.declared} (${shape(s)})`;
+  const plain = (s: Seen): Wording => say(s.list ? 'typed.list' : 'typed.plain', { a: article(s.type), type: s.type });
+  const describe = (s: Seen): Wording => {
+    if (isModelReference(s.declared)) return say('typed.reference', { model: modelReferenceName(s.declared) });
+    if (isEmbeddedValue(s.declared)) return say('typed.embeddedValue', { model: embeddedValueName(s.declared) });
+    if (BUILTIN_FIELD_TYPES.has(s.declared)) return plain(s);
+    return say(s.list ? 'typed.fieldTypeList' : 'typed.fieldType', { a: article(s.declared), name: s.declared, type: s.type });
   };
   const comparable = (a: Seen, b: Seen) => a.model !== b.model && !(a.key && b.key);
   const isBuiltin = (s: Seen) => BUILTIN_FIELD_TYPES.has(s.declared);
@@ -137,12 +147,15 @@ export function coherenceHints(domain: DomainDocument): CoherenceHint[] {
       // The same name, another type
       const different = group.filter((y) => comparable(x, y) && shape(y) !== shape(x));
       if (different.length > 0) {
-        const byKind = new Map<string, string[]>();
-        for (const y of different) byKind.set(describe(y), [...(byKind.get(describe(y)) ?? []), y.model]);
-        const elsewhere = [...byKind].map(([kind, models]) => `${article(kind)} ${kind} in ${listed(models)}`);
+        const byKind = new Map<string, { type: Wording; models: string[] }>();
+        for (const y of different) {
+          const type = describe(y);
+          const kind = messageText(type);
+          byKind.set(kind, { type, models: [...(byKind.get(kind)?.models ?? []), y.model] });
+        }
+        const elsewhere = [...byKind.values()].map(({ type, models }) => say('typed.in', { type, models: listed(models) }));
         hints.push({
-          model: x.model, property: x.property, rule: 'sameNameType',
-          message: `'${x.property}' is ${article(describe(x))} ${describe(x)} here, ${elsewhere.join(', ')}.`,
+          ...hintOf(x, 'sameNameType', say('sameNameType', { name: x.property, type: describe(x), elsewhere })),
           others: different.map(({ model, property }) => ({ model, property })),
         });
       }
@@ -153,15 +166,16 @@ export function coherenceHints(domain: DomainDocument): CoherenceHint[] {
       if (checkedElsewhere.length === 0) continue;
       const source = checkedElsewhere[0];
       let fieldType: FieldTypeSuggestion | undefined;
-      let how: string;
+      const values = { name: x.property, model: source.model };
+      let wording: Wording;
       if (isModelReference(source.declared)) {
-        how = `it is a reference to ${modelReferenceName(source.declared)}`;
+        wording = say('sameNameRules.reference', { ...values, type: modelReferenceName(source.declared) });
         fieldType = { name: source.declared, members: [{ model: x.model, property: x.property }] };
       } else if (!isBuiltin(source)) {
-        how = `it is ${article(source.declared)} ${source.declared}`;
+        wording = say('sameNameRules.fieldType', { ...values, a: article(source.declared), type: source.declared });
         fieldType = { name: source.declared, members: [{ model: x.model, property: x.property }] };
       } else {
-        how = `it is checked (${listed(source.rules.map((r) => r.type))})`;
+        wording = say('sameNameRules.checked', { ...values, rules: listed(source.rules.map((r) => r.type)) });
         const key = `${shape(source)}|${canonical(source.own)}`;
         const members = group.filter((y) => isBuiltin(y) && shape(y) === shape(source)
           && (y.rules.length === 0 || canonical(y.own) === canonical(source.own)));
@@ -172,8 +186,7 @@ export function coherenceHints(domain: DomainDocument): CoherenceHint[] {
         };
       }
       hints.push({
-        model: x.model, property: x.property, rule: 'sameNameRules',
-        message: `'${x.property}' has no rules here; in ${source.model} ${how}.`,
+        ...hintOf(x, 'sameNameRules', wording),
         others: checkedElsewhere.map(({ model, property }) => ({ model, property })),
         fieldType,
       });
@@ -195,10 +208,9 @@ export function coherenceHints(domain: DomainDocument): CoherenceHint[] {
     if (x.own.length > 0 && !repeats) continue;
     if (hints.some((h) => h.model === x.model && h.property === x.property && h.rule === 'sameNameRules')) continue;
     hints.push({
-      model: x.model, property: x.property, rule: 'namedFieldType',
-      message: repeats
-        ? `'${x.property}' repeats the rules of the domain's field type ${x.property}.`
-        : `'${x.property}' is ${article(shape(x))} ${shape(x)} here; the domain has a field type ${x.property}.`,
+      ...hintOf(x, 'namedFieldType', repeats
+        ? say('namedFieldType.repeated', { name: x.property })
+        : say('namedFieldType.plain', { name: x.property, type: plain(x) })),
       others: [],
       fieldType: { name: x.property, members: [{ model: x.model, property: x.property }] },
     });
@@ -218,8 +230,7 @@ export function coherenceHints(domain: DomainDocument): CoherenceHint[] {
     for (const x of group) {
       const others = group.filter((y) => y !== x);
       hints.push({
-        model: x.model, property: x.property, rule: 'repeatedRules',
-        message: `The rules of '${x.property}' (${listed(x.own.map((r) => r.type))}) are also on ${listed(others.map(quoted))}.`,
+        ...hintOf(x, 'repeatedRules', say('repeatedRules', { name: x.property, rules: listed(x.own.map((r) => r.type)), others: listed(others.map(quoted)) })),
         others: others.map(({ model, property }) => ({ model, property })),
         fieldType: { name, definition: { type: x.type, rules: x.own.map((r) => ({ ...r })) } as DrefFieldType, members },
       });

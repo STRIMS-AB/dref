@@ -1,5 +1,6 @@
 import type { DomainDocument, DomainModel, DrefProperty, DrefRule, Formats } from './types.js';
 import { formatOf, formatSlot, isEpochFormat, readDate, readInstant, writeDate, type DateParts } from './dates.js';
+import { say, wordedError } from './messages.js';
 import { getRules } from './model.js';
 import { resolveModels } from './resolve.js';
 import { isFieldRef, isListRule, withSibling } from './rules.js';
@@ -26,7 +27,7 @@ const MAX_VALUES = 10_000;
  */
 export function exampleInstance(domain: DomainDocument, modelName: string): Record<string, any> {
   const model = resolveModels(domain).find((m) => m.name === modelName);
-  if (!model) throw new Error(`Unknown model: '${modelName}'.`);
+  if (!model) throw wordedError(say('noExample.model', { model: modelName }));
   return new ExampleMaker(domain.defaults?.formats).record(model, 0);
 }
 
@@ -40,7 +41,7 @@ class ExampleMaker {
   constructor(private readonly formats: Formats | undefined) {}
 
   record(model: DomainModel, variant: number): Record<string, any> {
-    if (this.open.has(model)) throw new Error(`No example: the value model '${model.name}' leads back to itself.`);
+    if (this.open.has(model)) throw wordedError(say('noExample.cycle', { model: model.name }));
     this.open.add(model);
     const properties = model.properties ?? [];
     const made: Record<string, any> = {};
@@ -71,7 +72,7 @@ class ExampleMaker {
   }
 
   private single(prop: DrefProperty, rules: DrefRule[], n: number): any {
-    if (++this.values > MAX_VALUES) throw new Error('No example: it would hold more than 10,000 values.');
+    if (++this.values > MAX_VALUES) throw wordedError(say('noExample.size'));
     return prop.embeddedModel ? this.record(prop.embeddedModel, n) : scalar(prop, rules, this.formats, n);
   }
 }

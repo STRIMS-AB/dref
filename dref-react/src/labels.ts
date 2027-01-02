@@ -1,3 +1,6 @@
+import { messageText } from '@dref/validator';
+import type { Wording } from '@dref/validator';
+
 /**
  * Every user-facing string of the composer. Hosts translate by passing a
  * partial `labels` object; missing keys fall back to {@link DEFAULT_LABELS}.
@@ -135,6 +138,12 @@ export interface ComposerLabels {
   [starter: `starter.${string}`]: string;
   /** What a sample domain models, by its id (`sample.shop`). Optional: without one it reads as DRef says it, in English. */
   [sample: `sample.${string}`]: string;
+  /**
+   * What an error, a warning or a hint says, by its code (`message.required.key`) or by its rule for
+   * every code of that rule (`message.required`), with the values of the message as `{name}`. The codes
+   * are those of `MESSAGES` of `@dref/validator`. Optional: a message without one is in English.
+   */
+  [message: `message.${string}`]: string;
   ttl: string;
   ttlHint: string;
   count: string;
@@ -440,6 +449,16 @@ export const DEFAULT_LABELS: ComposerLabels = {
 
 export function fmt(template: string, vars: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+}
+
+/** An error or a hint in the composer's language. One without a wording, such as a host's own, says what it says. */
+export function said(issue: { message: string; wording?: Wording }, labels: ComposerLabels): string {
+  return issue.wording ? messageText(issue.wording, (code) => labels[`message.${code}`]) : issue.message;
+}
+
+/** Why something failed, in the composer's language when DRef says why. */
+export function failure(error: unknown, labels: ComposerLabels): string {
+  return error instanceof Error ? said(error, labels) : String(error);
 }
 
 // Locale registry

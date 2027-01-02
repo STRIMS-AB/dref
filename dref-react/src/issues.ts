@@ -1,5 +1,5 @@
 import { coherenceHints, locateErrors } from '@dref/validator';
-import type { CoherenceHint, DocumentError, DomainDocument, ValidationError, ValidationResult } from '@dref/validator';
+import type { CoherenceHint, DocumentError, DomainDocument, ValidationError, ValidationResult, Wording } from '@dref/validator';
 
 export type IssueTarget =
   | { kind: 'domain' }
@@ -11,7 +11,10 @@ export interface ComposerIssue {
   target: IssueTarget;
   field: string;
   rule: string;
+  /** In English, as the validator says it. */
   message: string;
+  /** What the message says, for `messageText` of `@dref/validator` to say it in another language. */
+  wording?: Wording;
 }
 
 export interface IssueIndex {
@@ -70,7 +73,7 @@ function targetOf(doc: DomainDocument, { scope, model, property, mapping }: Docu
  */
 export function indexIssues(doc: DomainDocument, extra?: ValidationResult): IssueIndex {
   const all = safe(() => locateErrors(doc), []).map(
-    (e): ComposerIssue => ({ severity: 'error', target: targetOf(doc, e), field: e.field, rule: e.rule, message: e.message })
+    (e): ComposerIssue => ({ severity: 'error', target: targetOf(doc, e), field: e.field, rule: e.rule, message: e.message, wording: e.wording })
   );
 
   const known = new Set(all.map((i) => i.message));

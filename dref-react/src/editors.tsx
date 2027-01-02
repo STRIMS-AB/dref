@@ -60,7 +60,7 @@ import type {
 import { FIELD_TYPES, FORMAT_SUGGESTIONS, MODEL_AUTHORITIES, TRANSFORM_OPTIONS, optionsFor } from './catalog.js';
 import type { ExtraType, RuleOption } from './catalog.js';
 import type { ComposerLabels } from './labels.js';
-import { fmt } from './labels.js';
+import { failure, fmt, said } from './labels.js';
 import type { ComposerIssue, HintIndex, IssueIndex } from './issues.js';
 import { BufferedInput, Check, ConfirmButton, DragHandle, Field, Icon, NumberInput, ParamInput, Select, TabBar, Text, Tip, cx, displayValue, formatParam, modelIcon, paramPlaceholder, useReorder } from './ui.js';
 import { movedIndex } from './ordering.js';
@@ -229,10 +229,10 @@ export function IssueList({ issues, labels, where, onNavigate }: { issues: Compo
           {where && <code>{i.field}</code>}
           {onNavigate ? (
             <button type="button" className="dc-link" style={{ fontWeight: 400, color: 'inherit' }} onClick={() => onNavigate(i)}>
-              {i.message}
+              {said(i, labels)}
             </button>
           ) : (
-            <span>{i.message}</span>
+            <span>{said(i, labels)}</span>
           )}
           <code>{i.rule}</code>
         </div>
@@ -257,9 +257,9 @@ function HintList({ hints, labels: L, where, onOpen, onApply }: {
           <span className="dc-coherence-mark" aria-hidden="true">≈</span>
           {where && <code>{`${hint.model}.${hint.property}`}</code>}
           {onOpen ? (
-            <button type="button" className="dc-link" style={{ fontWeight: 400, color: 'inherit' }} onClick={() => onOpen(hint)}>{hint.message}</button>
+            <button type="button" className="dc-link" style={{ fontWeight: 400, color: 'inherit' }} onClick={() => onOpen(hint)}>{said(hint, L)}</button>
           ) : (
-            <span>{hint.message}</span>
+            <span>{said(hint, L)}</span>
           )}
           {onApply && hint.fieldType && (
             <button type="button" className="dc-btn dc-btn-sm" onClick={() => onApply(hint)}>
@@ -968,7 +968,7 @@ function TrySection({ draft, model, labels: L, extraTypes }: { draft: DomainDraf
       if (!resolved) return { error: fmt(L.tryUnavailable, { message: model.name }) };
       return { resolved, formats: doc.defaults?.formats, example: JSON.stringify(exampleInstance(doc, model.name), null, 2) };
     } catch (e) {
-      return { error: fmt(L.tryUnavailable, { message: e instanceof Error ? e.message : String(e) }) };
+      return { error: fmt(L.tryUnavailable, { message: failure(e, L) }) };
     }
   }, [draft, model.name, L, extraTypes]);
 
@@ -990,8 +990,8 @@ function TrySection({ draft, model, labels: L, extraTypes }: { draft: DomainDraf
     if (record === null || typeof record !== 'object' || Array.isArray(record)) return [{ severity: 'error', message: L.tryNotRecord }];
     const result = validateInstance(record as Record<string, unknown>, made.resolved, undefined, made.formats);
     return [
-      ...result.errors.map((e): TryIssue => ({ severity: 'error', field: e.field, message: e.message })),
-      ...result.warnings.map((e): TryIssue => ({ severity: 'warning', field: e.field, message: e.message })),
+      ...result.errors.map((e): TryIssue => ({ severity: 'error', field: e.field, message: said(e, L) })),
+      ...result.warnings.map((e): TryIssue => ({ severity: 'warning', field: e.field, message: said(e, L) })),
       // A name the model does not have checks nothing: usually a slip of the keyboard
       ...unknownNames(record, made.resolved).map((name): TryIssue => ({ severity: 'warning', field: name, message: fmt(L.tryUnknown, { name }) })),
     ];

@@ -166,6 +166,24 @@ in `warnings`: `unknownAttribute` on `models[0].properties[1].requierd`. The doc
 JSON Schema (`https://dref.dev/schemas/v1/domain.json`) refuses it. `validateModel` and
 `validateMappingDefinition` warn too.
 
+### Messages in another language
+
+`message` is in English. `wording` is what it says in any language: a code and its values. `messageText` writes it with
+the texts of another language, and in English where there is none:
+
+```ts
+import { MESSAGES, messageText, validateDomain } from '@dref/validator';
+
+const swedish: Record<string, string> = { 'required.key': 'Modellen {model} behöver minst en nyckel.' };
+const [error] = validateDomain(domain).errors;
+// { field: 'key', rule: 'required', message: "Entity model 'Order' must declare at least one key property.",
+//   wording: { code: 'required.key', values: { model: 'Order' } } }
+messageText(error.wording!, (code) => swedish[code]); // 'Modellen Order behöver minst en nyckel.'
+```
+
+`MESSAGES` has every code with its English text. A code is the rule, with a word after it where one rule has several
+messages; a text for the rule alone (`required`) stands for each of them. The hints of `coherenceHints` have a `wording` too.
+
 ## DRef 1.1.0 helpers
 
 - **Model classification (`classifyModel`)** — derives `'configuration' | 'event' | 'value' | 'entity'`
@@ -245,7 +263,7 @@ const order = resolveModels(shop).find((m) => m.name === 'Order')!;
 
 formatDisplay(order, { id: 'A7', shipTo: { city: 'Lund' } }); // 'Order A7 to Lund'
 validateInstance({ id: 'A7', stops: [{ city: 'Lund' }, { city: 4 }] }, order).errors;
-// [{ field: 'stops[1].city', rule: 'type', message: 'Expected a String, got number.' }]
+// [{ field: 'stops[1].city', rule: 'type', message: 'Expected a String, got number.', wording: … }]
 ```
 
 A `#Customer` property holds the key of a customer. An `@Address` property holds an address itself,
@@ -332,7 +350,7 @@ import { coherenceHints, applyFieldType, fromDocument, toDocument } from '@dref/
 
 const hints = coherenceHints(domain);
 // [{ model: 'Supplier', property: 'email', rule: 'sameNameRules',
-//    message: "'email' has no rules here; in Customer it is checked (email, lowercase).",
+//    message: "'email' has no rules here; in Customer it is checked (email, lowercase).", wording: …,
 //    others: [{ model: 'Customer', property: 'email' }],
 //    fieldType: { name: 'email', definition: { type: 'String', rules: [...] }, members: [...] } }]
 

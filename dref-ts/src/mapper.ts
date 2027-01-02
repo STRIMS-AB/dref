@@ -8,11 +8,13 @@ import type {
   Transform,
   TransformType,
   ValidationResult,
+  Wording,
 } from './types.js';
 import { formatOf, formatSlot, ISO_FORMATS, isEpochFormat, readDate, writeDate } from './dates.js';
 import { followPath, type PropertyPath } from './model.js';
+import { givenOf, say, worded, type MessageCode } from './messages.js';
 import { mappingShapeErrors, mappingUnknownAttributes } from './shape.js';
-import { givenParam, hasText, isObject, plainDigits, readValue, trimBlanks, writeValue } from './values.js';
+import { hasText, isObject, plainDigits, readValue, trimBlanks, writeValue } from './values.js';
 
 type CustomResolver = (reference: string) => ((value: any) => any) | undefined;
 
@@ -47,11 +49,7 @@ export function mapInstance(
   if (!isObject(source)) {
     return {
       isValid: false,
-      errors: [{
-        field: mapping.name,
-        rule: 'required',
-        message: 'Foreign payload must be a non-null map. Validate it against its source model document first.',
-      }],
+      errors: [worded(mapping.name, 'required', say('required.payload'))],
     };
   }
 
@@ -288,17 +286,17 @@ function instantOf(value: any, source: string): number | null {
   return typeof value === 'string' && !unix ? readDate(value, ISO_FORMATS.dateTime) : null;
 }
 
-/** The parameter a transform takes: in words, and whether a given one is it. */
+/** The parameter a transform takes: the code of its words, and whether a given one is it. */
 interface TransformParam {
-  what: string;
+  what: MessageCode;
   fits(param: any): boolean;
 }
 
 const isPosition = (position: unknown): boolean => position === undefined || (Number.isInteger(position) && Number(position) >= 0);
 
-const TEXT: TransformParam = { what: 'a text', fits: (param) => typeof param === 'string' };
-const NUMBER: TransformParam = { what: 'a number', fits: (param) => Number.isFinite(param) };
-const ANYTHING: TransformParam = { what: 'a value', fits: () => true };
+const TEXT: TransformParam = { what: 'takes.text', fits: (param) => typeof param === 'string' };
+const NUMBER: TransformParam = { what: 'takes.number', fits: (param) => Number.isFinite(param) };
+const ANYTHING: TransformParam = { what: 'takes.value', fits: () => true };
 
 /** Every transform of the transformation catalogue with its parameter; null for one that takes none. */
 const TRANSFORMS: Readonly<Record<TransformType, TransformParam | null>> = {
@@ -310,11 +308,11 @@ const TRANSFORMS: Readonly<Record<TransformType, TransformParam | null>> = {
   stripPrefix: TEXT,
   stripSuffix: TEXT,
   replace: {
-    what: 'an object { pattern, replacement? } of texts whose pattern is not empty',
+    what: 'takes.replace',
     fits: (param) => TEXT.fits(param.pattern) && param.pattern !== '' && (param.replacement === undefined || TEXT.fits(param.replacement)),
   },
   substring: {
-    what: 'an object { start?, end? } of whole numbers from 0 up',
+    what: 'takes.substring',
     fits: (param) => isObject(param) && isPosition(param.start) && isPosition(param.end),
   },
   join: TEXT,
@@ -322,7 +320,7 @@ const TRANSFORMS: Readonly<Record<TransformType, TransformParam | null>> = {
   divide: NUMBER,
   abs: null,
   round: null,
-  roundTo: { what: 'a whole number', fits: (param) => Number.isInteger(param) },
+  roundTo: { what: 'takes.whole', fits: (param) => Number.isInteger(param) },
   toNumber: null,
   toString: null,
   toBoolean: null,
@@ -336,18 +334,18 @@ const TRANSFORMS: Readonly<Record<TransformType, TransformParam | null>> = {
  * Why a transform cannot run, or null when it can: `unknownTransform` (the catalogue does not
  * have it) or `param` (it is missing, of another type, or given to a transform that takes none).
  */
-export function transformIssue(transform: string | Transform): { rule: string; message: string } | null {
+export function transformIssue(transform: string | Transform): { rule: string; wording: Wording } | null {
   const { type, param = null } = typeof transform === 'string' ? { type: transform } : transform;
   if (!Object.hasOwn(TRANSFORMS, type)) {
-    return { rule: 'unknownTransform', message: `Unknown transform '${type}': the transformation catalog has no such transform.` };
+    return { rule: 'unknownTransform', wording: say('unknownTransform', { transform: type }) };
   }
   const takes = TRANSFORMS[type as TransformType];
   if (takes === null) {
-    return param === null ? null : { rule: 'param', message: `Transform '${type}' does not accept a parameter.` };
+    return param === null ? null : { rule: 'param', wording: say('param.transformNone', { transform: type }) };
   }
   return param !== null && takes.fits(param)
     ? null
-    : { rule: 'param', message: `Transform '${type}' requires ${takes.what} as its parameter, got ${givenParam(param)}.` };
+    : { rule: 'param', wording: say('param.transform', { transform: type, expected: say(takes.what), got: givenOf(param) }) };
 }
 
 /**
@@ -360,23 +358,23 @@ export function validateMappingDefinition(mapping: MappingDefinition): Validatio
   const warnings = mappingUnknownAttributes(mapping);
   if (errors.length > 0) return { isValid: false, errors, warnings };
   if (!hasText(mapping.name)) {
-    errors.push({ field: 'name', rule: 'required', message: 'Mapping definition requires a name.' });
+    errors.push(worded('name', 'required', say('required.mappingName')));
   }
   const read = new Set<string>();
   for (const entry of mapping.fields || []) {
     const from = typeof entry === 'string' ? entry : entry.from;
     const sources: unknown[] = Array.isArray(from) ? from : [from];
     if (sources.length === 0 || !sources.every(hasText)) {
-      errors.push({ field: 'from', rule: 'required', message: 'Every mapping field needs a `from` source property.' });
+      errors.push(worded('from', 'required', say('required.from')));
     }
     for (const source of sources.filter(hasText)) {
       if (read.has(source)) {
-        errors.push({ field: source, rule: 'duplicateFrom', message: `Duplicate source field in mapping: ${source}` });
+        errors.push(worded(source, 'duplicateFrom', say('duplicateFrom', { name: source })));
       }
       read.add(source);
     }
     if (Array.isArray(from) && !hasText(mappingTarget(entry))) {
-      errors.push({ field: 'to', rule: 'required', message: 'A multi-field mapping requires a `to` target property.' });
+      errors.push(worded('to', 'required', say('required.to')));
     }
   }
   return { isValid: errors.length === 0, errors, warnings };

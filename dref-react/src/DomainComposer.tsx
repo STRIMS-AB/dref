@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { addModel, addScope, createDraft, fromDocument, shapeErrors, toDocument, validateDomain } from '@dref/validator';
-import type { DomainDocument, DomainDraft } from '@dref/validator';
+import type { DomainDocument, DomainDraft, ValidationError, Wording } from '@dref/validator';
 
 import { COMPOSER_CSS } from './styles.js';
-import { DEFAULT_LABELS, fmt, getLabels, resolveLabels } from './labels.js';
+import { DEFAULT_LABELS, fmt, getLabels, resolveLabels, said } from './labels.js';
 import type { ComposerLabels } from './labels.js';
 import { NO_HINTS, indexHints, indexIssues } from './issues.js';
 import type { ComposerIssue, IssueIndex } from './issues.js';
@@ -18,7 +18,7 @@ export type { ComposerLabels } from './labels.js';
 export type { ComposerMode, Selection } from './editors.js';
 export { DEFAULT_LABELS } from './labels.js';
 
-export type ValidationRow = { field?: string; rule?: string; message?: string };
+export type ValidationRow = { field?: string; rule?: string; message?: string; wording?: Wording };
 export type ValidationResult = {
   isValid: boolean;
   errors: ValidationRow[];
@@ -70,7 +70,10 @@ export function initDraft(initial?: DomainDraft | DomainDocument | null): Domain
 export interface ParsedDomain {
   ok: boolean;
   document?: DomainDocument;
+  /** In English. */
   error?: string;
+  /** The first place that is wrong, when the document has a wrong shape. */
+  wrong?: ValidationError;
 }
 
 /**
@@ -93,7 +96,7 @@ export function parseDomainJson(text: string): ParsedDomain {
   if (typeof d.name !== 'string' && !Array.isArray(d.models)) return { ok: false };
   const document = d as unknown as DomainDocument;
   const [wrong] = shapeErrors(document);
-  return wrong ? { ok: false, error: `${wrong.field}: ${wrong.message}` } : { ok: true, document };
+  return wrong ? { ok: false, error: `${wrong.field}: ${wrong.message}`, wrong } : { ok: true, document };
 }
 
 const keyOf = (doc: DomainDocument): string => JSON.stringify(doc);
@@ -749,7 +752,8 @@ function JsonView({ document, editable, labels: L, onLoad }: { document: DomainD
   const tryApply = (raw: string) => {
     const parsed = parseDomainJson(raw);
     if (!parsed.ok || !parsed.document) {
-      setError(parsed.error ? fmt(L.parseError, { name: parsed.error }) : L.notADomain);
+      const why = parsed.wrong ? `${parsed.wrong.field}: ${said(parsed.wrong, L)}` : parsed.error;
+      setError(why ? fmt(L.parseError, { name: why }) : L.notADomain);
       return;
     }
     setError(null);

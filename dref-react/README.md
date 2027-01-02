@@ -79,14 +79,29 @@ A domain without models offers **samples** at the top of its settings: an online
 
 ### Languages
 
-The composer's texts are labels. `labels` replaces some of them, and `registerLocale` adds a language for the `locale` prop. A label that a language leaves out reads in English. The messages of errors and hints come from `@dref/validator`, in English.
-
+The composer's texts are labels. `labels` replaces some of them, and `registerLocale` adds a language for the `locale` prop. A label that a language leaves out reads in English.
 ```tsx
 import { DomainComposer, registerLocale } from '@dref/react';
 
 registerLocale('sv', { required: 'Krävs', ephemeral: 'Lagras aldrig' });
 
 <DomainComposer locale="sv" labels={{ save: 'Publicera' }} />
+```
+
+Errors, warnings and hints are translated by their code, with a label named `message.<code>`. The code is the rule
+(`message.unknownScope`), with a word after it where one rule has several messages (`message.required.key`).
+`MESSAGES` of `@dref/validator` lists every code with its English text and the values it has, as `{name}`. A label
+named by the rule alone (`message.required`) stands for each of its messages without one of their own, and a message
+without either is in English. Words inside a message, such as the kind of value that was found, have codes too
+(`message.kind.string`). What a host's own `validate` reports, and why JSON or a regular expression cannot be read, is
+shown as it comes.
+
+```tsx
+registerLocale('sv', {
+  'message.required.key': 'Modellen {model} behöver minst en nyckel.',
+  'message.type.string': 'En text väntades, men här står: {got}.',
+  'message.kind.number': 'ett tal',
+});
 ```
 
 0.3 has new labels. A set of your own typed as `ComposerLabels` misses them: type it as `Partial<ComposerLabels>`.

@@ -1,6 +1,7 @@
 import { SENSITIVITIES } from './model.js';
-import type { ValidationError } from './types.js';
-import { isObject, valueKind } from './values.js';
+import { kindOf, say, worded, type MessageCode } from './messages.js';
+import type { ValidationError, Wording } from './types.js';
+import { isObject } from './values.js';
 
 /**
  * Says what is wrong with the shape of a value at a place of the document, and which attributes it has that DRef
@@ -8,32 +9,29 @@ import { isObject, valueKind } from './values.js';
  */
 type Shape = (value: unknown, place: string) => ValidationError[];
 
-const wrong = (place: string, message: string): ValidationError[] => [{ field: place, rule: 'shape', message }];
+const wrong = (place: string, wording: Wording): ValidationError[] => [worded(place, 'shape', wording)];
 
 const UNKNOWN_ATTRIBUTE = 'unknownAttribute';
 
-const unknown = (place: string): ValidationError => ({
-  field: place,
-  rule: UNKNOWN_ATTRIBUTE,
-  message: `'${place}' is not an attribute of DRef, so it is ignored.`
-});
+const unknown = (place: string): ValidationError =>
+  worded(place, UNKNOWN_ATTRIBUTE, say(UNKNOWN_ATTRIBUTE, { place }));
 
-const kind = (what: string, fits: (value: unknown) => boolean): Shape => (value, place) =>
-  fits(value) ? [] : wrong(place, `Expected ${what}, got ${valueKind(value)}.`);
+const kind = (expected: MessageCode, fits: (value: unknown) => boolean): Shape => (value, place) =>
+  fits(value) ? [] : wrong(place, say(expected, { got: kindOf(value) }));
 
-const text = kind('a text', (value) => typeof value === 'string');
-const flag = kind('true or false', (value) => typeof value === 'boolean');
-const number = kind('a number', (value) => Number.isFinite(value));
+const text = kind('shape.text', (value) => typeof value === 'string');
+const flag = kind('shape.flag', (value) => typeof value === 'boolean');
+const number = kind('shape.number', (value) => Number.isFinite(value));
 
 const oneOf = (words: readonly string[]): Shape => (value, place) =>
   words.includes(value as string)
     ? []
-    : wrong(place, `Expected one of ${words.join(', ')}, got ${typeof value === 'string' ? `'${value}'` : valueKind(value)}.`);
+    : wrong(place, say('shape.oneOf', { allowed: words, got: typeof value === 'string' ? `'${value}'` : kindOf(value) }));
 
 const listOf = (shape: Shape): Shape => (value, place) =>
   Array.isArray(value)
     ? value.flatMap((item, i) => shape(item, `${place}[${i}]`))
-    : wrong(place, `Expected a list, got ${valueKind(value)}.`);
+    : wrong(place, say('shape.list', { got: kindOf(value) }));
 
 const inside = (place: string, name: string): string => (place ? `${place}.${name}` : name);
 
@@ -43,9 +41,9 @@ const openObject = (attributes: Readonly<Record<string, Shape>>, needed?: string
     ? Object.entries(attributes).flatMap(([name, shape]) => {
         const at = inside(place, name);
         if (value[name] !== undefined && value[name] !== null) return shape(value[name], at);
-        return name === needed ? wrong(at, `Expected a ${name}, got none.`) : [];
+        return name === needed ? wrong(at, say('shape.missing', { name })) : [];
       })
-    : wrong(place, `Expected an object, got ${valueKind(value)}.`);
+    : wrong(place, say('shape.object', { got: kindOf(value) }));
 
 /** An object with these attributes and no others. */
 const object = (attributes: Readonly<Record<string, Shape>>, needed?: string): Shape => {

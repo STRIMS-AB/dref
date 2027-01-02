@@ -413,6 +413,26 @@ test('react: every text of the designer is a label', () => {
   }
 });
 
+test('react: errors and hints are in the language of the labels, by their code or their rule', () => {
+  const domain = { initialSelection: { kind: 'domain' } };
+  const wrong = { name: 'D', defaults: { fields: { code: { type: 'String', rules: [{ type: 'minLength' }, { type: 'nope' }] } } }, models: [] };
+  const swedish = { 'message.param.integer': 'Regeln {rule} kräver ett heltal, fick {got}.', 'message.kind.none': 'inget' };
+  assert.match(render({ ...domain, initial: wrong, labels: swedish }), /<span>Regeln minLength kräver ett heltal, fick inget\.<\/span>/);
+  registerLocale('sv', { 'message.param': 'Fel parameter till {rule}.' });
+  assert.match(render({ ...domain, initial: wrong, locale: 'sv' }), /<span>Fel parameter till minLength\.<\/span>/);
+
+  const code = (type) => [{ name: 'id', type: 'String', key: true }, { name: 'code', type }];
+  const differ = { name: 'D', models: [{ name: 'A', properties: code('String') }, { name: 'B', properties: code('Integer') }] };
+  const html = render({ ...domain, initial: differ, labels: { 'message.sameNameType': '{name}: {type} här, {elsewhere}', 'message.typed.plain': '{type}', 'message.typed.in': '{type} i {models}' } });
+  assert.match(html, /code: String här, Integer i B</);
+});
+
+test('react: what a host says itself stays as it says it', () => {
+  const validate = () => ({ isValid: false, errors: [{ field: 'M', rule: 'required', message: 'Every model needs an owner.' }], warnings: [] });
+  const html = render({ initial: { name: 'D', models: [] }, validate, initialSelection: { kind: 'domain' }, labels: { 'message.required': 'Saknas.' } });
+  assert.match(html, /<span>Every model needs an owner\.<\/span>/);
+});
+
 test('react: a warning of the validator is an issue that is shown, not only counted', () => {
   let state;
   const initial = { name: 'Shop', defaults: { fields: { code: { type: 'String', sensitvity: 'secret' } } } };

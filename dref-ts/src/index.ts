@@ -23,6 +23,7 @@ export { classifyModels, resolveFieldTypes, resolveModels, type ResolvedFieldTyp
 export * from './validator.js';
 export { formatDisplay, hasValidDisplaySyntax, referencedDisplayProperties } from './display.js';
 export { equalValues } from './values.js';
+export { MESSAGES, messageText, type MessageCode } from './messages.js';
 export * from './compatibility.js';
 export { applyChain, applyTransform, mapInstance, validateMappingDefinition, type MapOptions } from './mapper.js';
 export * from './composer.js';

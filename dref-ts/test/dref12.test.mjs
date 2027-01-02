@@ -445,7 +445,7 @@ test('locateErrors: the errors of a domain with the place of each', () => {
     ]
   };
   const located = locateErrors(domain);
-  assert.deepEqual(located.map(({ message, ...error }) => error), [
+  assert.deepEqual(located.map(({ message, wording, ...error }) => error), [
     { field: 'scopes[sales]', rule: 'duplicateScope', scope: 1 },
     { field: 'total', rule: 'ruleType', model: 1, property: 1 },
     { field: 'total', rule: 'duplicateProperty', model: 1, property: 2 },
@@ -454,5 +454,5 @@ test('locateErrors: the errors of a domain with the place of each', () => {
     { field: 'Order', rule: 'unknownScope', model: 1 },
     { field: 'Order.total', rule: 'unknownFieldType', model: 1, property: 2 }
   ], 'two models and two properties of one name are told apart');
-  assert.deepEqual(validateDomain(domain).errors, located.map(({ field, rule, message }) => ({ field, rule, message })), 'validateDomain reports the same errors');
+  assert.deepEqual(validateDomain(domain).errors, located.map(({ field, rule, message, wording }) => ({ field, rule, message, wording })), 'validateDomain reports the same errors');
 });
